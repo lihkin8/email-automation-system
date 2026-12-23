@@ -174,5 +174,6 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           "$RUNNER_TEMP/actionlint"
       # The scripts run against stand-ins for gcloud, wrangler and curl.
-      - run: pip install pytest==9.0.3
+      - run: pip install pytest==9.0.3 ruff==0.17.8
+      - run: ruff check --config backend/pyproject.toml deploy/tests
       - run: pytest deploy/tests
