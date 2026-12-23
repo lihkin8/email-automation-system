@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Toaster, toast } from "sonner";
+import { Toaster } from "sonner";
 import { AnimatePresence, motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
 
@@ -90,5 +90,3 @@ function ColdStartBanner() {
     </AnimatePresence>
   );
 }
-
-export { toast };

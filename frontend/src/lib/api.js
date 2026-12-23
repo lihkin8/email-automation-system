@@ -10,9 +10,6 @@ export const fetchAnalytics = (page = 1, pageSize = 20) =>
 export const fetchRecentOpens = (limit = 10) =>
   apiClient.get("/api/analytics/recent-opens", { params: { limit } });
 
-export const fetchUnopenedEmails = (days = 5) =>
-  apiClient.get("/api/unopened-emails", { params: { days } });
-
 export const fetchCompanyAnalytics = () => apiClient.get("/api/company-analytics");
 export const fetchCompanies = () => apiClient.get("/api/companies");
 export const fetchCompanyDetails = (companyName) =>
@@ -52,8 +49,6 @@ export const getCampaignMetrics = (id) =>
   apiClient.get(`/api/campaigns/${id}/metrics`);
 export const getCampaignUnopened = (id, params = {}) =>
   apiClient.get(`/api/campaigns/${id}/unopened`, { params });
-export const getCampaignContactOpens = (id, recruiterId) =>
-  apiClient.get(`/api/campaigns/${id}/contacts/${recruiterId}/opens`);
 export const getSendProgress = async (id) => {
   try {
     return await apiClient.get(`/api/campaigns/${id}/send-progress`);

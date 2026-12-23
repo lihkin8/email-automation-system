@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { getSendProgress } from "@/lib/api";
 
-export const POLL_MS = 2000;
+const POLL_MS = 2000;
 
-export function hasWorkLeft(progress) {
+function hasWorkLeft(progress) {
   if (!progress) return false;
   if (progress.sending > 0) return true; // Even paused, this one is finishing.
   if (progress.status === "PAUSED" || progress.status === "DRAFT") return false;
