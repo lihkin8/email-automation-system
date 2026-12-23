@@ -1,0 +1,71 @@
+# Deploys main to Cloud Run after CI has passed on it. It does nothing until the
+# repository variable DEPLOY_ENABLED is "true" (deploy/gcp/README.md).
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to Cloud Run
+    # Only a push to this repository's main, or a run started by hand on main.
+    # A pull request from a fork, even from a branch named main, has a different
+    # event and repository, and so never reaches the credentials.
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # One at a time. A running deploy is never cancelled; of those waiting, only
+    # the newest is kept.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # To sign in to Google without a stored key.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      # Running an old CI run again must not put old code back.
+      - name: Check this is still the newest commit on main
+        id: newest
+        run: |
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$tip" = "$(git rev-parse HEAD)" ]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::main has moved on; its own CI run will deploy it."
+          fi
+
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        if: steps.newest.outputs.yes == 'true'
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        if: steps.newest.outputs.yes == 'true'
+
+      - name: Deploy
+        if: steps.newest.outputs.yes == 'true'
+        env:
+          DEPLOY_CONFIG: ${{ vars.DEPLOY_CONFIG }}
+        run: |
+          printf '%s\n' "$DEPLOY_CONFIG" > deploy/gcp/config.env
+          deploy/gcp/deploy.sh --yes
