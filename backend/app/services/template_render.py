@@ -4,17 +4,24 @@ Single source of truth for resolving the placeholder context from a
 ``Recruiter`` (and the sending ``User``) and rendering Jinja-style
 templates. Used by both ``campaign_preview`` and the actual send paths
 so previews always match what recipients receive.
+
+Templates are written by users, so they run in Jinja's sandbox.
 """
 from __future__ import annotations
 
 from typing import Any
 
-from jinja2 import Environment, ChainableUndefined
+from jinja2 import ChainableUndefined
+from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 from app.models import Recruiter, User
 
 
-_env = Environment(undefined=ChainableUndefined, autoescape=False)
+_env = ImmutableSandboxedEnvironment(undefined=ChainableUndefined, autoescape=False)
+
+
+class TemplateRenderError(Exception):
+    """A template that cannot be rendered. The message is safe to show users."""
 
 
 def build_recruiter_context(recruiter: Recruiter, user: User | None = None) -> dict[str, Any]:
@@ -41,7 +48,14 @@ def render_template_string(text: str | None, ctx: dict[str, Any]) -> str:
     Returns an empty string for ``None`` so callers don't need to guard.
     Missing variables render as empty (lenient) so existing templates that
     reference unsupported placeholders don't blow up the send.
+    Raises TemplateRenderError if the template is malformed, attempts something
+    the sandbox forbids, or fails while running.
     """
     if not text:
         return ""
-    return _env.from_string(text).render(**ctx)
+    try:
+        return _env.from_string(text).render(**ctx)
+    except Exception as exc:  # A template can raise almost any exception.
+        raise TemplateRenderError(
+            "Template could not be rendered. Check its subject and body."
+        ) from exc

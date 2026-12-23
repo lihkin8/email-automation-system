@@ -21,7 +21,11 @@ from app.repositories import CampaignRepository, RecruiterRepository, TemplateRe
 from app.models import EmailType, EmailStatus
 from app.services.email_service import GmailService
 from app.services.campaign_send_service import CampaignSendService, SendItemResult, inject_tracking_pixel
-from app.services.template_render import build_recruiter_context, render_template_string
+from app.services.template_render import (
+    TemplateRenderError,
+    build_recruiter_context,
+    render_template_string,
+)
 from app.services import storage
 from app.services.auth_service import decrypt_token
 
@@ -211,8 +215,6 @@ async def send_campaign(
     if campaign is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found")
 
-    await campaign_repo.update(campaign_id, user_id, status="RUNNING")
-
     template = await template_repo.get_by_id(campaign.template_id, user_id)
     if template is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
@@ -236,12 +238,22 @@ async def send_campaign(
     gmail = GmailService.from_refresh_token(refresh_token)
     sender = CampaignSendService(gmail)
 
-    items: list[tuple[str, str, str]] = []
-    email_ids: list[int] = []
+    # Render everything first, so a broken template changes and sends nothing.
+    rendered = []
     for r in recruiters:
         ctx = build_recruiter_context(r, user)
-        subject_rendered = render_template_string(template.subject, ctx)
-        body_rendered = render_template_string(template.body_html, ctx)
+        try:
+            subject_rendered = render_template_string(template.subject, ctx)
+            body_rendered = render_template_string(template.body_html, ctx)
+        except TemplateRenderError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        rendered.append((r, subject_rendered, body_rendered))
+
+    await campaign_repo.update(campaign_id, user_id, status="RUNNING")
+
+    items: list[tuple[str, str, str]] = []
+    email_ids: list[int] = []
+    for r, subject_rendered, body_rendered in rendered:
         email_obj = await email_repo.create_for_campaign(
             user_id=user_id,
             campaign_id=campaign_id,
@@ -338,6 +350,7 @@ async def run_follow_ups(
         campaign_id=campaign_id,
         session=session,
         delay_seconds=delay_seconds,
+        user_id=user_id,
     )
 
     # Surface skip conditions as HTTP errors so existing callers get the
@@ -505,8 +518,11 @@ async def campaign_preview(
 
     user = await user_repo.get_by_id(user_id)
     resolved = build_recruiter_context(sample, user)
-    subject_rendered = render_template_string(template.subject, resolved)
-    body_html_rendered = render_template_string(template.body_html, resolved)
+    try:
+        subject_rendered = render_template_string(template.subject, resolved)
+        body_html_rendered = render_template_string(template.body_html, resolved)
+    except TemplateRenderError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return CampaignPreviewOut(
         campaign_id=campaign_id,
         sample_contact={"id": sample.id, "name": sample.name, "email": sample.email, "company": sample.company},
