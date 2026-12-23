@@ -1,11 +1,12 @@
 import asyncio
 import logging
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
 
+from app.config import settings
 from app.models import User
 from app.repositories import UserRepository
 from app.database import get_session
@@ -103,6 +104,33 @@ async def upload_resume(
     if old_key:
         await _delete_quietly(old_key, user_id)
     return {"resume_url": storage.get_presigned_url(key, filename=filename)}
+
+
+@router.get("/resume/file")
+async def resume_file(current_user: User = Depends(get_current_user)):
+    """The signed-in user's resume, from the local storage folder. With cloud
+    storage the settings link to the file there and this route does not exist."""
+    missing = HTTPException(status_code=404, detail="No resume on file")
+    key = current_user.resume_url
+    if settings.storage_backend != "local" or not key:
+        raise missing
+    try:
+        folder = storage.local_path(f"resumes/{current_user.id}")
+        if storage.local_path(key).parent != folder:
+            raise missing
+        content, key_name = await asyncio.to_thread(storage.download_resume, key)
+    except (OSError, ValueError):
+        raise missing from None
+    return Response(
+        content,
+        media_type=sniff_document_type(content) or "application/octet-stream",
+        headers={
+            "Content-Disposition": storage.content_disposition(
+                current_user.resume_filename or key_name
+            ),
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.delete("/resume", status_code=204)

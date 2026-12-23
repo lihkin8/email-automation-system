@@ -6,7 +6,9 @@ dummy values here for fields that aren't exercised in tests.
 import base64
 import os
 
-os.environ.setdefault("NEON_DB_URL", "postgresql+asyncpg://test:test@localhost/test")
+# Assigned, not defaulted: a developer's shell must never lead tests to a real
+# database. DATABASE_URL beats NEON_DB_URL, including one in a .env file.
+os.environ["DATABASE_URL"] = "postgresql+asyncpg://test@localhost/test"
 os.environ.setdefault("BASE_URL", "http://localhost")
 os.environ.setdefault("R2_ACCOUNT_ID", "test")
 os.environ.setdefault("R2_ACCESS_KEY_ID", "test")

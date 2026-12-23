@@ -2,7 +2,7 @@
 
 Set TEST_DATABASE_URL to a local database whose name contains "test"; it is
 wiped. Without it the tests are skipped, or fail if REQUIRE_INTEGRATION=1.
-NEON_DB_URL is never used.
+The configured DATABASE_URL and NEON_DB_URL are never used.
 """
 import datetime
 import os
@@ -57,7 +57,7 @@ def _run_alembic(url: str, *args: str) -> str:
     result = subprocess.run(
         [sys.executable, "-m", "alembic", *args],
         cwd=BACKEND_DIR,
-        env={**os.environ, "NEON_DB_URL": url},
+        env={**os.environ, "DATABASE_URL": url},
         capture_output=True,
         text=True,
         timeout=120,
@@ -222,7 +222,7 @@ async def anonymous_client(session_factory, monkeypatch, jobs):
         async with session_factory() as db:
             yield db
 
-    # Nothing may reach the engine built from NEON_DB_URL.
+    # Nothing may reach the engine built from the configured URL.
     monkeypatch.setattr(database, "async_session", session_factory)
     app.dependency_overrides.clear()
     app.dependency_overrides[get_session] = _session

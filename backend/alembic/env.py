@@ -3,11 +3,15 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from app.config import settings
-from app.db_url import sync_url
+from app.db_url import DatabaseSettings, sync_url
 from app.models import Base
 
 config = context.config
+
+# Only the database: migrations need none of the application's other settings.
+database_url = DatabaseSettings().database_url
+if not database_url:
+    raise SystemExit("DATABASE_URL (or NEON_DB_URL) is not set")
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -18,7 +22,7 @@ target_metadata = Base.metadata
 def run_migrations_offline() -> None:
     """Emit SQL to standard output without connecting to a database."""
     context.configure(
-        url=sync_url(settings.neon_db_url),
+        url=sync_url(database_url),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -30,7 +34,7 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations over a live connection."""
-    connectable = create_engine(sync_url(settings.neon_db_url), poolclass=pool.NullPool)
+    connectable = create_engine(sync_url(database_url), poolclass=pool.NullPool)
 
     with connectable.connect() as connection:
         context.configure(

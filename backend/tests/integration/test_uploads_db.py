@@ -51,7 +51,7 @@ class FakeR2:
 @pytest.fixture
 def r2(monkeypatch):
     fake = FakeR2()
-    monkeypatch.setattr(storage, "r2_client", fake)
+    monkeypatch.setattr(storage, "s3_client", fake)
     return fake
 
 

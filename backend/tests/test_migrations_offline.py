@@ -8,7 +8,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
 def test_offline_upgrade_emits_sql_for_the_whole_history():
-    env = {**os.environ, "NEON_DB_URL": "postgresql+asyncpg://u:p@localhost:1/offline_test"}
+    env = {**os.environ, "DATABASE_URL": "postgresql+asyncpg://u@localhost:1/offline_test"}
     result = subprocess.run(
         [sys.executable, "-m", "alembic", "upgrade", "head", "--sql"],
         cwd=BACKEND_DIR,
