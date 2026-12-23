@@ -121,7 +121,9 @@ async function request({
   }
 
   // Cold-start detector: arms a timer; clears it as soon as headers arrive.
-  let coldStartTimer = setTimeout(() => {
+  let countedAsSlow = false;
+  const coldStartTimer = setTimeout(() => {
+    countedAsSlow = true;
     coldStartActive += 1;
     notifyColdStart(coldStartActive);
   }, COLD_START_MS);
@@ -143,7 +145,7 @@ async function request({
     });
   } finally {
     clearTimeout(coldStartTimer);
-    if (coldStartActive > 0) {
+    if (countedAsSlow) {
       coldStartActive -= 1;
       notifyColdStart(coldStartActive);
     }

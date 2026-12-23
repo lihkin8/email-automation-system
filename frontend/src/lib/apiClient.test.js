@@ -99,6 +99,25 @@ describe("apiClient", () => {
     off();
   });
 
+  test("a quick request does not cancel a slow one's cold-start notice", async () => {
+    const pending = [];
+    fetchMock.mockImplementation(() => new Promise((r) => pending.push(r)));
+    const seen = [];
+    const off = onColdStart((n) => seen.push(n));
+
+    const slow = apiClient.get("/slow");
+    await vi.advanceTimersByTimeAsync(2600);
+    const quick = apiClient.get("/quick");
+    pending[1](jsonResponse({}));
+    await quick;
+    expect(seen.at(-1)).toBe(1);
+
+    pending[0](jsonResponse({}));
+    await slow;
+    expect(seen.at(-1)).toBe(0);
+    off();
+  });
+
   test("network failure surfaces an ApiError with status 0", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     const promise = apiClient.get("/x").catch((err) => err);
