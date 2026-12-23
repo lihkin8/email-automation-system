@@ -5,8 +5,9 @@ import uuid
 from sqlalchemy.future import select
 from sqlalchemy import func, case, exists, delete
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models import Recruiter, Email, EmailTracking, EmailStatus, EmailType, User, ContactList, Template, Campaign, get_pst_time
+from app.models import Recruiter, Email, EmailTracking, EmailStatus, EmailType, User, ContactList, Template, Campaign
 from app.importers.base import RecruiterData
+from app.timeutils import utcnow
 
 class RecruiterRepository:
     def __init__(self, session: AsyncSession):
@@ -61,7 +62,7 @@ class EmailRepository:
             previous_status = email_obj.status
             email_obj.status = status
             if status == EmailStatus.SENT and previous_status != EmailStatus.SENT:
-                email_obj.sent_at = get_pst_time()
+                email_obj.sent_at = utcnow()
             await self.session.commit()
             return email_obj
         return None

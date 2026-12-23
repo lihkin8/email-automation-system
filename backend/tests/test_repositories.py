@@ -185,7 +185,8 @@ def test_email_model_declares_nullable_sent_at():
 
 @pytest.mark.asyncio
 async def test_email_update_status_sets_sent_at_when_sent():
-    from app.models import EmailStatus, get_pst_time
+    from app.models import EmailStatus
+    from app.timeutils import utcnow
     from app.repositories import EmailRepository
 
     mock_email = MagicMock()
@@ -198,11 +199,10 @@ async def test_email_update_status_sets_sent_at_when_sent():
     mock_session = AsyncMock()
     mock_session.execute.return_value = mock_result
 
-    # sent_at is stored as Pacific time, whatever the server's time zone is.
-    before = get_pst_time()
+    before = utcnow()
     repo = EmailRepository(mock_session)
     await repo.update_status(1, EmailStatus.SENT)
-    after = get_pst_time()
+    after = utcnow()
 
     assert mock_email.status == EmailStatus.SENT
     assert before <= mock_email.sent_at <= after

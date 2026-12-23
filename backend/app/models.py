@@ -1,20 +1,12 @@
 # app/models.py
-import datetime
 from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Index, Text, Boolean
 from sqlalchemy.orm import relationship, declarative_base
 import enum
 from sqlalchemy.dialects.postgresql import ENUM, JSONB
-import pytz
+
+from app.timeutils import utcnow
 
 Base = declarative_base()
-
-# Get PST timezone
-pst = pytz.timezone('America/Los_Angeles')
-
-def get_pst_time():
-    # Convert to PST and remove timezone info before storing
-    return datetime.datetime.now(pst).replace(tzinfo=None)
-
 
 class User(Base):
     __tablename__ = 'users'
@@ -26,7 +18,7 @@ class User(Base):
     gmail_refresh_token = Column(Text)  # Fernet-encrypted at rest
     resume_url = Column(String(512))
     follow_up_days = Column(Integer, default=3)
-    created_at = Column(DateTime, default=get_pst_time)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
 
 class EmailType(str, enum.Enum):
     MAIN = "MAIN"
@@ -53,7 +45,7 @@ class ContactList(Base):
     user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
     name = Column(String(255), nullable=False)
     source = Column(String(50), nullable=False)  # 'TEXT_FILE' | 'APOLLO'
-    created_at = Column(DateTime, default=get_pst_time)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
 
     recruiters = relationship("Recruiter", back_populates="contact_list")
 
@@ -67,7 +59,7 @@ class Recruiter(Base):
     name = Column(String(255), nullable=False)
     email = Column(String(255), nullable=False)
     company = Column(String(255), nullable=False)
-    created_at = Column(DateTime, default=get_pst_time)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
 
     contact_list = relationship("ContactList", back_populates="recruiters")
     emails = relationship("Email", back_populates="recruiter")
@@ -86,8 +78,8 @@ class Email(Base):
     subject = Column(String(255), nullable=False)
     status = Column(ENUM('PENDING', 'SENT', 'FAILED', name='emailstatus', create_type=False), nullable=False)
     tracking_id = Column(String(255), unique=True)
-    created_at = Column(DateTime, default=get_pst_time)
-    sent_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
+    sent_at = Column(DateTime(timezone=True), nullable=True)
     is_opened = Column(Boolean, default=False)
 
     # Add these relationship definitions back
@@ -104,7 +96,7 @@ class Template(Base):
     subject = Column(String(255), nullable=False)
     body_html = Column(Text, nullable=False)
     variables = Column(JSONB, nullable=True)
-    created_at = Column(DateTime, default=get_pst_time)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
 
 
 class Campaign(Base):
@@ -123,7 +115,7 @@ class Campaign(Base):
         default=CampaignStatus.DRAFT,
         server_default="DRAFT",
     )
-    created_at = Column(DateTime, default=get_pst_time)
+    created_at = Column(DateTime(timezone=True), default=utcnow)
 
 
 class EmailTracking(Base):
@@ -132,7 +124,7 @@ class EmailTracking(Base):
     # Nullable in the database: rows from before 0002 have no owner.
     user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
     email_id = Column(Integer, ForeignKey('emails.id', ondelete='CASCADE'), nullable=False)
-    opened_at = Column(DateTime, default=get_pst_time)
+    opened_at = Column(DateTime(timezone=True), default=utcnow)
     user_agent = Column(String(512))
     ip_address = Column(String(45))
 

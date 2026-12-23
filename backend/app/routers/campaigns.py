@@ -24,6 +24,7 @@ from app.services.campaign_send_service import CampaignSendService, SendItemResu
 from app.services.template_render import build_recruiter_context, render_body, render_subject
 from app.services import storage
 from app.services.auth_service import decrypt_token
+from app.timeutils import utcnow
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
 
@@ -420,7 +421,7 @@ async def campaign_unopened(
 
     cutoff_date = None
     if cutoff_days is not None:
-        cutoff_date = datetime.datetime.now() - datetime.timedelta(days=int(cutoff_days))
+        cutoff_date = utcnow() - datetime.timedelta(days=int(cutoff_days))
 
     rows = await email_repo.list_campaign_unopened(
         user_id=user_id,

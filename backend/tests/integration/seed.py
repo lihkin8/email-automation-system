@@ -4,7 +4,7 @@ import uuid
 
 from app.models import Campaign, ContactList, Email, EmailTracking, Recruiter, Template
 
-LONG_AGO = datetime.datetime(2020, 1, 1, 12, 0, 0)
+LONG_AGO = datetime.datetime(2020, 1, 1, 12, 0, 0, tzinfo=datetime.UTC)
 
 
 async def add(session, row):
