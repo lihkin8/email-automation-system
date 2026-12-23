@@ -7,7 +7,7 @@ from app.models import Campaign, Email, User
 
 # Passes validation, but comparing an unknown value fails while rendering it.
 FAILS_FOR_GRACE = "{% if first_name == 'Grace' %}{{ nope > 1 }}{% endif %}<p>Hi</p>"
-ERROR = "Template could not be rendered: "
+ERROR = "This template could not be rendered."
 
 
 async def _connect_gmail(session, user):

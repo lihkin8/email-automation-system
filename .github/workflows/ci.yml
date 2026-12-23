@@ -148,3 +148,32 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+
+  deploy-scripts:
+    name: Deployment scripts and workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: tracker/.nvmrc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: shellcheck -x -P SCRIPTDIR deploy/lib.sh deploy/tracker.sh deploy/gcp/*.sh .github/scripts/*.sh
+      - name: actionlint
+        env:
+          VERSION: 1.7.12
+        run: |
+          cd "$RUNNER_TEMP"
+          archive="actionlint_${VERSION}_linux_amd64.tar.gz"
+          release="https://github.com/rhysd/actionlint/releases/download/v$VERSION"
+          curl -fsSLO "$release/$archive"
+          curl -fsSL "$release/actionlint_${VERSION}_checksums.txt" | grep " $archive\$" | sha256sum -c -
+          tar -xzf "$archive" actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint"
+      # The scripts run against stand-ins for gcloud, wrangler and curl.
+      - run: pip install pytest==9.0.3 ruff==0.17.8
+      - run: ruff check --config backend/pyproject.toml deploy/tests
+      - run: pytest deploy/tests

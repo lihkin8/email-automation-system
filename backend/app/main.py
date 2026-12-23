@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
 
+from app import shutdown
 from app.config import settings
 from app.dependencies import get_jobs
 from app.frontend import DEFAULT_DIRECTORY, install_frontend
@@ -36,12 +37,13 @@ from app.web_security import (
 async def lifespan(app: FastAPI):
     """Run the job queue for as long as the app is up."""
     jobs = get_jobs()
-    await jobs.start()
-    try:
-        yield
-    finally:
-        await jobs.stop()
-        get_jobs.cache_clear()
+    with shutdown.watch_signals():
+        await jobs.start()
+        try:
+            yield
+        finally:
+            await jobs.stop()
+            get_jobs.cache_clear()
 
 
 app = FastAPI(title="Email Automation API", lifespan=lifespan)

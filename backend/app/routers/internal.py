@@ -6,7 +6,7 @@ INTERNAL_JOB_TOKEN is set.
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
-from app import database
+from app import database, shutdown
 from app.config import settings
 from app.dependencies import get_jobs
 from app.services.jobs import Jobs
@@ -27,6 +27,11 @@ router = APIRouter(
 )
 
 
+# A host gives a stopping instance about this long, so the next batch starts
+# after it has gone.
+_SHUTDOWN_RETRY_SECONDS = 10
+
+
 class SendJob(BaseModel):
     user_id: RowId
 
@@ -36,7 +41,10 @@ async def send(job: SendJob, jobs: Jobs = Depends(get_jobs)):
     """Work one user's queue, then ask for the next batch if one is needed."""
     if settings.job_backend == "none":
         return {"skipped": True}
-    retry_in = await Outbox(database.async_session).send_batch(job.user_id)
+    stopping = shutdown.stopping()
+    retry_in = await Outbox(database.async_session).send_batch(job.user_id, stopping)
+    if retry_in is not None and stopping.is_set():
+        retry_in = max(retry_in, _SHUTDOWN_RETRY_SECONDS)
     if retry_in is not None and not await jobs.trigger(job.user_id, retry_in):
         # A failure status makes Cloud Tasks run this request again.
         raise HTTPException(status_code=503, detail="Could not schedule the next batch")

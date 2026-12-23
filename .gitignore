@@ -7,3 +7,9 @@ tasks.md
 .DS_Store
 .serena/
 /package-lock.json
+# Deployment: filled in by each person, never committed.
+deploy/gcp/config.env
+deploy/gcp/secrets.env
+# Written by deploy/tracker.sh and the Google sign-in action.
+tracker/wrangler.generated.jsonc
+gha-creds-*.json

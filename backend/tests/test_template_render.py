@@ -102,3 +102,17 @@ def test_ordinary_template_syntax_still_works(source, expected):
 def test_comparing_an_unknown_variable_fails_cleanly():
     with pytest.raises(TemplateError):
         render_body("{% if nope > 1 %}x{% endif %}", {})
+
+
+def test_a_render_failure_does_not_repeat_python_or_the_contact():
+    with pytest.raises(TemplateError) as caught:
+        render_body("{{ first_name in 5 }}", {"first_name": "Zebedee"})
+
+    assert str(caught.value) == (
+        "This template could not be rendered. Check how it uses variables and filters."
+    )
+
+
+def test_a_syntax_error_still_says_what_is_wrong():
+    with pytest.raises(TemplateError, match="Template syntax error: .+"):
+        validate_template("{{ name ")

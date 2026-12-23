@@ -12,10 +12,11 @@ Jinja's sandbox.
 """
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
-from jinja2 import ChainableUndefined, nodes
+from jinja2 import ChainableUndefined, TemplateSyntaxError, nodes
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 from app.models import Recruiter, User
@@ -41,9 +42,18 @@ _ALLOWED_TESTS = frozenset({
 })
 _CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f\x85\u2028\u2029]+")
 
+logger = logging.getLogger(__name__)
+
 
 class TemplateError(ValueError):
-    """A template that cannot be accepted or rendered. The message is safe to show."""
+    """A template that cannot be accepted or rendered. The message is safe to show.
+
+    ``reason`` says what kind of problem it is without quoting the template.
+    """
+
+    def __init__(self, message: str, *, reason: str):
+        super().__init__(message)
+        self.reason = reason
 
 
 def _environment(*, autoescape: bool) -> ImmutableSandboxedEnvironment:
@@ -60,18 +70,23 @@ _text_env = _environment(autoescape=False)
 def _check_node(node: nodes.Node) -> None:
     if not isinstance(node, _ALLOWED_NODES):
         raise TemplateError(
-            "Templates can only use {{ variables }}, simple filters and {% if %} blocks"
+            "Templates can only use {{ variables }}, simple filters and {% if %} blocks",
+            reason=f"unsupported construct ({type(node).__name__})",
         )
     if isinstance(node, nodes.Filter) and node.name not in _ALLOWED_FILTERS:
-        raise TemplateError(f"The filter '{node.name}' is not supported")
+        raise TemplateError(
+            f"The filter '{node.name}' is not supported", reason="unsupported filter"
+        )
     if isinstance(node, nodes.Test) and node.name not in _ALLOWED_TESTS:
-        raise TemplateError(f"The test '{node.name}' is not supported")
+        raise TemplateError(f"The test '{node.name}' is not supported", reason="unsupported test")
     if isinstance(node, nodes.Getattr) and node.attr.startswith("_"):
-        raise TemplateError("Names starting with an underscore are not supported")
+        raise TemplateError(
+            "Names starting with an underscore are not supported", reason="underscore name"
+        )
     if isinstance(node, nodes.Getitem) and not (
         isinstance(node.arg, nodes.Const) and not str(node.arg.value).startswith("_")
     ):
-        raise TemplateError("Only simple lookups are supported")
+        raise TemplateError("Only simple lookups are supported", reason="unsupported lookup")
     for child in node.iter_child_nodes():
         _check_node(child)
 
@@ -79,15 +94,23 @@ def _check_node(node: nodes.Node) -> None:
 def validate_template(source: str, *, max_length: int | None = MAX_BODY_LENGTH) -> None:
     """Raise TemplateError if ``source`` is too long, malformed or not allowed."""
     if max_length is not None and len(source) > max_length:
-        raise TemplateError(f"Template is longer than {max_length} characters")
+        raise TemplateError(
+            f"Template is longer than {max_length} characters", reason="too long"
+        )
     if "\x00" in source:  # PostgreSQL cannot store it.
-        raise TemplateError("Template contains a NUL character")
+        raise TemplateError("Template contains a NUL character", reason="NUL character")
     try:
         _check_node(_text_env.parse(source))
     except TemplateError:
         raise
-    except Exception as exc:  # Syntax errors, and recursion on deep nesting.
-        raise TemplateError(f"Template syntax error: {exc}") from exc
+    except TemplateSyntaxError as exc:  # Jinja's message is about the user's own text.
+        raise TemplateError(
+            f"Template syntax error: {exc}", reason=f"syntax error on line {exc.lineno}"
+        ) from exc
+    except Exception as exc:  # Such as recursion on deep nesting: Python's own words.
+        raise TemplateError(
+            "Template is too complicated to read", reason="too complicated to read"
+        ) from exc
 
 
 def build_recruiter_context(recruiter: Recruiter, user: User | None = None) -> dict[str, Any]:
@@ -121,7 +144,12 @@ def _render(env: ImmutableSandboxedEnvironment, text: str | None, ctx: dict[str,
     try:
         return env.from_string(text).render(**ctx)
     except Exception as exc:
-        raise TemplateError(f"Template could not be rendered: {exc}") from exc
+        # The message is Python's, and can repeat a contact's details.
+        logger.warning("A template could not be rendered: %s", type(exc).__name__)
+        raise TemplateError(
+            "This template could not be rendered. Check how it uses variables and filters.",
+            reason="fails to render",
+        ) from exc
 
 
 def render_body(text: str | None, ctx: dict[str, Any]) -> str:
