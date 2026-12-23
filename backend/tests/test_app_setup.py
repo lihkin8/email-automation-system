@@ -5,6 +5,7 @@ from app import dependencies
 from app.config import Settings
 from app.database import engine
 from app.main import app
+from app.middleware import UPLOAD_LIMITS
 
 
 def test_sql_is_not_logged_unless_asked():
@@ -63,3 +64,8 @@ def test_an_unknown_api_path_is_a_json_404():
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Not Found"}
+
+
+def test_every_upload_limit_names_a_real_route():
+    """A limit for a path that does not exist limits nothing."""
+    assert set(UPLOAD_LIMITS) <= set(app.openapi()["paths"])
