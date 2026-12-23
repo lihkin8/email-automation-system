@@ -101,6 +101,7 @@ def test_manual_follow_up_run_happy_path_returns_counts():
         email_repo.create_for_campaign.return_value = _make_follow_email()
         user = MagicMock()
         user.resume_url = "resumes/1/resume.pdf"
+        user.resume_filename = None
         user.gmail_refresh_token = "encrypted-token"
         user_repo.get_by_id.return_value = user
         MockDownload.return_value = (b"%PDF-1.4...", "resume.pdf")

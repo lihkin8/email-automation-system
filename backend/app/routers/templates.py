@@ -11,12 +11,20 @@ DELETE /templates/{id}      — delete a template (204 / 404)
 """
 import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import get_current_user_id
+from app.models import TemplateType
 from app.repositories import TemplateRepository
+from app.services.template_render import (
+    MAX_BODY_LENGTH,
+    MAX_SUBJECT_LENGTH,
+    TemplateError,
+    validate_template,
+)
+from app.validation import Name
 
 router = APIRouter(prefix="/templates", tags=["templates"])
 
@@ -24,19 +32,23 @@ router = APIRouter(prefix="/templates", tags=["templates"])
 # ── Pydantic schemas ──────────────────────────────────────────────────────────
 
 class TemplateCreate(BaseModel):
-    name: str
-    type: str  # 'MAIN' | 'FOLLOW_UP'
+    model_config = ConfigDict(use_enum_values=True)
+
+    name: Name
+    type: TemplateType
     subject: str
     body_html: str
-    variables: dict | None = None
+    variables: dict | None = Field(None, max_length=100)
 
 
 class TemplateUpdate(BaseModel):
-    name: str | None = None
-    type: str | None = None
+    model_config = ConfigDict(use_enum_values=True)
+
+    name: Name | None = None
+    type: TemplateType | None = None
     subject: str | None = None
     body_html: str | None = None
-    variables: dict | None = None
+    variables: dict | None = Field(None, max_length=100)
 
 
 class TemplateOut(BaseModel):
@@ -51,6 +63,19 @@ class TemplateOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+def _check_templates(subject: str | None, body_html: str | None) -> None:
+    for label, source, limit in (
+        ("Subject", subject, MAX_SUBJECT_LENGTH),
+        ("Body", body_html, MAX_BODY_LENGTH),
+    ):
+        if source is None:
+            continue
+        try:
+            validate_template(source, max_length=limit)
+        except TemplateError as exc:
+            raise HTTPException(status_code=422, detail=f"{label}: {exc}") from exc
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.post("", status_code=201, response_model=TemplateOut)
@@ -60,6 +85,7 @@ async def create_template(
     session: AsyncSession = Depends(get_session),
 ):
     """Create a new email template for the current user."""
+    _check_templates(body.subject, body.body_html)
     repo = TemplateRepository(session)
     template = await repo.create(
         user_id=user_id,
@@ -104,6 +130,7 @@ async def update_template(
     session: AsyncSession = Depends(get_session),
 ):
     """Update a template. Returns 404 if not found or not owned by user."""
+    _check_templates(body.subject, body.body_html)
     repo = TemplateRepository(session)
     template = await repo.update(
         template_id,

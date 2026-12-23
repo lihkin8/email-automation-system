@@ -46,36 +46,30 @@ class GmailService:
             message['subject'] = subject
             message.attach(MIMEText(body, 'html'))
 
-            if attachments:
-                logger.info(f"Processing {len(attachments)} attachments")
-                for attachment in attachments:
-                    try:
-                        # attachment can be either a file path (str) or a tuple (filename, bytes, mime_type)
-                        if isinstance(attachment, str):
-                            file_path = attachment
-                            logger.info(f"Attaching file: {file_path}")
-                            with open(file_path, 'rb') as f:
-                                data = f.read()
-                            filename = os.path.basename(file_path)
-                            mime_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
-                        else:
-                            filename, data, mime_type = attachment
-                            logger.info(f"Attaching in-memory file: {filename}")
+            for attachment in attachments or []:
+                # attachment can be either a file path (str) or a tuple (filename, bytes, mime_type)
+                if isinstance(attachment, str):
+                    with open(attachment, 'rb') as f:
+                        data = f.read()
+                    filename = os.path.basename(attachment)
+                    mime_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+                else:
+                    filename, data, mime_type = attachment
 
-                        subtype = (mime_type.split("/", 1)[1] if "/" in mime_type else "octet-stream")
-                        part = MIMEApplication(data, _subtype=subtype, Name=filename)
-                        part['Content-Disposition'] = f'attachment; filename="{filename}"'
-                        message.attach(part)
-                        logger.info(f"Successfully attached: {filename}")
-                    except Exception as e:
-                        logger.error(f"Error attaching file: {str(e)}")
-                        raise
+                subtype = (mime_type.split("/", 1)[1] if "/" in mime_type else "octet-stream")
+                part = MIMEApplication(data, _subtype=subtype, Name=filename)
+                # add_header encodes names that are not ASCII.
+                part.add_header('Content-Disposition', 'attachment', filename=filename)
+                message.attach(part)
+            if attachments:
+                logger.info("Attached %d file(s)", len(attachments))
 
             raw_message = base64.urlsafe_b64encode(message.as_bytes()).decode('utf-8')
             self.service.users().messages().send(userId='me', body={'raw': raw_message}).execute()
             return True
         except HttpError as error:
-            logger.error(f"Error sending email to {to_email}: {error}")
+            # The error text can repeat the recipient's address, so log the status only.
+            logger.error("Gmail rejected an email with status %s", error.resp.status)
             return False
 
     async def send_email(self, to_email: str, subject: str, body: str, attachments: list = None) -> bool:

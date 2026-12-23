@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.database import get_session
+from app.timeutils import utcnow
 
 
 def _override_session():
@@ -26,7 +27,7 @@ def _make_email(id=1, user_id=1, tracking_id="t-123", sent_at=None):
 
 
 def test_track_gif_returns_gif_bytes_and_200():
-    sent_at = datetime.datetime.now() - datetime.timedelta(minutes=5)
+    sent_at = utcnow() - datetime.timedelta(minutes=5)
     mock_email = _make_email(id=10, user_id=7, tracking_id="abc", sent_at=sent_at)
 
     with patch("app.routers.tracking.EmailRepository") as MockEmailRepo, patch(
@@ -51,7 +52,7 @@ def test_track_gif_returns_gif_bytes_and_200():
 
 
 def test_open_within_ignore_window_returns_gif_without_writing_event():
-    sent_at = datetime.datetime.now()
+    sent_at = utcnow()
     mock_email = _make_email(id=10, user_id=7, tracking_id="abc", sent_at=sent_at)
 
     with patch("app.routers.tracking.EmailRepository") as MockEmailRepo, patch(
@@ -77,7 +78,7 @@ def test_open_within_ignore_window_returns_gif_without_writing_event():
 
 
 def test_gmail_proxy_useragent_filtered_for_recent_send():
-    sent_at = datetime.datetime.now() - datetime.timedelta(seconds=20)
+    sent_at = utcnow() - datetime.timedelta(seconds=20)
     mock_email = _make_email(id=10, user_id=7, tracking_id="abc", sent_at=sent_at)
     gmail_proxy_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GoogleImageProxy"
 

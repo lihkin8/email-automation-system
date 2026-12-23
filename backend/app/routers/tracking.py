@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import get_session
 from app.repositories import EmailRepository, EmailTrackingRepository
+from app.timeutils import utcnow
 
 router = APIRouter(prefix="/track", tags=["tracking"])
 
@@ -60,7 +61,7 @@ def _seconds_since_sent(sent_at: datetime.datetime | None, now: datetime.datetim
 
 
 def _should_ignore_open(sent_at: datetime.datetime | None, user_agent: str | None) -> bool:
-    seconds_since_sent = _seconds_since_sent(sent_at, datetime.datetime.now())
+    seconds_since_sent = _seconds_since_sent(sent_at, utcnow())
     if seconds_since_sent is None:
         return False
     if seconds_since_sent < settings.tracking_ignore_window_seconds:

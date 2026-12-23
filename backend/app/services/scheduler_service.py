@@ -24,11 +24,13 @@ from app.services.campaign_send_service import SendItemResult, inject_tracking_p
 from app.services.email_service import GmailService
 from app.services.follow_up_service import FollowUpService
 from app.services.template_render import (
-    TemplateRenderError,
+    TemplateError,
     build_recruiter_context,
-    render_template_string,
+    render_body,
+    render_subject,
 )
 from app.services import storage
+from app.timeutils import utcnow
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +89,7 @@ async def run_follow_ups_for_campaign(
             base["skipped"] = "no Gmail token"
             return base
 
-        cutoff = datetime.datetime.now() - datetime.timedelta(days=int(campaign.follow_up_days))
+        cutoff = utcnow() - datetime.timedelta(days=int(campaign.follow_up_days))
         candidates = await email_repo.get_unopened_main_emails_for_campaign(
             campaign_id=campaign_id,
             user_id=user_id,
@@ -96,18 +98,17 @@ async def run_follow_ups_for_campaign(
 
         attachments = None
         if user.resume_url:
-            content, filename = storage.download_resume(user.resume_url)
-            mime_type = "application/pdf"
-            attachments = [(filename, content, mime_type)]
+            attachments = [
+                await storage.resume_attachment(user.resume_url, user.resume_filename)
+            ]
 
         refresh_token = decrypt_token(user.gmail_refresh_token)
         gmail = GmailService.from_refresh_token(refresh_token)
         svc = FollowUpService(gmail)
 
-        # Render everything first, so a broken template changes and sends nothing.
+        # Render everything first, so a broken template changes nothing.
         rendered = []
         seen_recruiter_ids: set[int] = set()
-
         for main_email in candidates:
             already = await email_repo.has_follow_up_for_recruiter_campaign(
                 user_id=user_id,
@@ -121,16 +122,15 @@ async def run_follow_ups_for_campaign(
             if recruiter is None:
                 continue
 
-            ctx = build_recruiter_context(recruiter, user)
-            try:
-                subject_rendered = render_template_string(follow_up_template.subject, ctx)
-                body_rendered = render_template_string(follow_up_template.body_html, ctx)
-            except TemplateRenderError as exc:
-                base["skipped"] = str(exc)
-                return base
             seen_recruiter_ids.add(main_email.recruiter_id)
+            ctx = build_recruiter_context(recruiter, user)
             rendered.append(
-                (main_email.recruiter_id, recruiter.email, subject_rendered, body_rendered)
+                (
+                    main_email.recruiter_id,
+                    recruiter.email,
+                    render_subject(follow_up_template.subject, ctx),
+                    render_body(follow_up_template.body_html, ctx),
+                )
             )
 
         items: list[tuple[str, str, str]] = []
@@ -180,6 +180,9 @@ async def run_follow_ups_for_campaign(
 
         base["sent"] = sum(1 for r in results if r.ok)
         base["failed"] = len(results) - base["sent"]
+
+    except TemplateError as exc:
+        base["skipped"] = str(exc)
 
     except Exception as exc:  # noqa: BLE001
         logger.error("run_follow_ups_for_campaign(%d) error: %s", campaign_id, exc)

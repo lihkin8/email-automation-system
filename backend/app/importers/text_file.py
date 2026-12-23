@@ -1,4 +1,5 @@
 from app.importers.base import ContactImporter, ImportResult, RecruiterData
+from app.validation import contact_problem
 
 
 class TextFileImporter(ContactImporter):
@@ -17,7 +18,7 @@ class TextFileImporter(ContactImporter):
         errors: list[str] = []
         current_company: str | None = None
 
-        text = source.decode("utf-8")
+        text = source.decode("utf-8-sig")  # Drops a byte order mark.
         for line_num, raw_line in enumerate(text.splitlines(), start=1):
             line = raw_line.strip()
             if not line:
@@ -28,9 +29,13 @@ class TextFileImporter(ContactImporter):
                 current_company = line.rstrip(":").strip()
                 continue
 
-            # Lines with '@' should be "email - Name"
+            # Lines with '@' should be "email - Name". Prefer a spaced dash, so
+            # hyphenated names stay whole.
             try:
-                email_part, name = line.rsplit("-", 1)
+                if " - " in line:
+                    email_part, name = line.split(" - ", 1)
+                else:
+                    email_part, name = line.rsplit("-", 1)
             except ValueError:
                 errors.append(f"Line {line_num}: missing '-' separator")
                 continue
@@ -40,6 +45,11 @@ class TextFileImporter(ContactImporter):
 
             if not email or not name:
                 errors.append(f"Line {line_num}: email or name is empty after parsing")
+                continue
+
+            problem = contact_problem(email, name, current_company or "")
+            if problem:
+                errors.append(f"Line {line_num}: {problem}")
                 continue
 
             contacts.append(

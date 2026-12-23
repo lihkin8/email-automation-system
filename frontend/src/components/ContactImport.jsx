@@ -57,7 +57,11 @@ export default function ContactImport() {
       loading: "Parsing contacts...",
       success: (data) =>
         `Parsed ${data.contacts.length} contact${data.contacts.length === 1 ? "" : "s"}`,
-      error: "Couldn't parse the file. Check the format and try again.",
+      // 400 and 413 say what is wrong with the file.
+      error: (err) =>
+        err.status === 400 || err.status === 413
+          ? err.message
+          : "Couldn't parse the file. Check the format and try again.",
       onSuccess: (data) => {
         setContacts(data.contacts);
         setParseErrors(data.errors ?? []);

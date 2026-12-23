@@ -10,46 +10,71 @@ PUT    /campaigns/{id}      — update a campaign (200 / 404)
 DELETE /campaigns/{id}      — delete a campaign (204 / 404)
 """
 import datetime
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_session
 from app.dependencies import get_current_user_id
-from app.repositories import CampaignRepository, RecruiterRepository, TemplateRepository, EmailRepository, UserRepository
-from app.models import EmailType, EmailStatus
+from app.repositories import (
+    CampaignRepository,
+    ContactRepository,
+    EmailRepository,
+    RecruiterRepository,
+    TemplateRepository,
+    UserRepository,
+)
+from app.models import CampaignStatus, EmailType, EmailStatus
 from app.services.email_service import GmailService
 from app.services.campaign_send_service import CampaignSendService, SendItemResult, inject_tracking_pixel
-from app.services.template_render import (
-    TemplateRenderError,
-    build_recruiter_context,
-    render_template_string,
-)
+from app.services.template_render import build_recruiter_context, render_body, render_subject
 from app.services import storage
 from app.services.auth_service import decrypt_token
+from app.timeutils import utcnow
+from app.validation import Name, RowId
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
 
 
 # ── Pydantic schemas ──────────────────────────────────────────────────────────
 
+# RUNNING and COMPLETED describe what the server is doing, so only it sets them.
+ClientStatus = Literal[CampaignStatus.DRAFT, CampaignStatus.PAUSED]
+DelaySeconds = Query(2.0, ge=0, le=30)
+
+
 class CampaignCreate(BaseModel):
-    name: str
-    template_id: int
-    contact_list_id: int
-    follow_up_template_id: int | None = None
-    follow_up_days: int = 5
-    status: str = "DRAFT"  # 'DRAFT' | 'RUNNING' | 'PAUSED' | 'COMPLETED'
+    model_config = ConfigDict(use_enum_values=True, validate_default=True)
+
+    name: Name
+    template_id: RowId
+    contact_list_id: RowId
+    follow_up_template_id: RowId | None = None
+    follow_up_days: int = Field(5, ge=1, le=30)
+    status: ClientStatus = CampaignStatus.DRAFT
 
 
 class CampaignUpdate(BaseModel):
-    name: str | None = None
-    template_id: int | None = None
-    contact_list_id: int | None = None
-    follow_up_template_id: int | None = None
-    follow_up_days: int | None = None
-    status: str | None = None
+    """Only the fields that are sent change. A null clears the follow-up template."""
+
+    model_config = ConfigDict(use_enum_values=True)
+
+    name: Name | None = None
+    template_id: RowId | None = None
+    contact_list_id: RowId | None = None
+    follow_up_template_id: RowId | None = None
+    follow_up_days: int | None = Field(None, ge=1, le=30)
+    status: ClientStatus | None = None
+
+    @model_validator(mode="after")
+    def _required_fields_are_not_null(self):
+        for field in self.model_fields_set - {"follow_up_template_id"}:
+            if getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
 
 
 class CampaignOut(BaseModel):
@@ -124,6 +149,27 @@ class CampaignPreviewOut(BaseModel):
     resolved_variables: dict
 
 
+async def _check_references(
+    session: AsyncSession,
+    user_id: int,
+    *,
+    template_id: int | None = None,
+    follow_up_template_id: int | None = None,
+    contact_list_id: int | None = None,
+) -> None:
+    """404 unless every row named is the user's own.
+
+    Another user's row is reported like a missing one, so ids reveal nothing.
+    """
+    templates = TemplateRepository(session)
+    for label, value in (("Template", template_id), ("Follow-up template", follow_up_template_id)):
+        if value is not None and await templates.get_by_id(value, user_id) is None:
+            raise HTTPException(status_code=404, detail=f"{label} not found")
+    if contact_list_id is not None:
+        if await ContactRepository(session).get_by_id(contact_list_id, user_id) is None:
+            raise HTTPException(status_code=404, detail="Contact list not found")
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.post("", status_code=201, response_model=CampaignOut)
@@ -132,6 +178,13 @@ async def create_campaign(
     user_id: int = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
 ):
+    await _check_references(
+        session,
+        user_id,
+        template_id=body.template_id,
+        follow_up_template_id=body.follow_up_template_id,
+        contact_list_id=body.contact_list_id,
+    )
     repo = CampaignRepository(session)
     campaign = await repo.create(
         user_id=user_id,
@@ -175,11 +228,16 @@ async def update_campaign(
     session: AsyncSession = Depends(get_session),
 ):
     repo = CampaignRepository(session)
-    campaign = await repo.update(
-        campaign_id,
+    if await repo.get_by_id(campaign_id, user_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found")
+    await _check_references(
+        session,
         user_id,
-        **body.model_dump(exclude_none=True),
+        template_id=body.template_id,
+        follow_up_template_id=body.follow_up_template_id,
+        contact_list_id=body.contact_list_id,
     )
+    campaign = await repo.update(campaign_id, user_id, **body.model_dump(exclude_unset=True))
     if campaign is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Campaign not found")
     return campaign
@@ -200,7 +258,7 @@ async def delete_campaign(
 @router.post("/{campaign_id}/send", response_model=SendResponse)
 async def send_campaign(
     campaign_id: int,
-    delay_seconds: float = 2.0,
+    delay_seconds: float = DelaySeconds,
     user_id: int = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
 ):
@@ -230,24 +288,19 @@ async def send_campaign(
 
     attachments = None
     if user.resume_url:
-        content, filename = storage.download_resume(user.resume_url)
-        mime_type = "application/pdf"
-        attachments = [(filename, content, mime_type)]
+        attachments = [await storage.resume_attachment(user.resume_url, user.resume_filename)]
 
     refresh_token = decrypt_token(user.gmail_refresh_token)
     gmail = GmailService.from_refresh_token(refresh_token)
     sender = CampaignSendService(gmail)
 
-    # Render everything first, so a broken template changes and sends nothing.
+    # Render everything first, so a broken template changes nothing.
     rendered = []
     for r in recruiters:
         ctx = build_recruiter_context(r, user)
-        try:
-            subject_rendered = render_template_string(template.subject, ctx)
-            body_rendered = render_template_string(template.body_html, ctx)
-        except TemplateRenderError as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-        rendered.append((r, subject_rendered, body_rendered))
+        rendered.append(
+            (r, render_subject(template.subject, ctx), render_body(template.body_html, ctx))
+        )
 
     await campaign_repo.update(campaign_id, user_id, status="RUNNING")
 
@@ -335,7 +388,7 @@ async def send_progress(
 @router.post("/{campaign_id}/follow-ups/run", response_model=FollowUpRunResponse)
 async def run_follow_ups(
     campaign_id: int,
-    delay_seconds: float = 2.0,
+    delay_seconds: float = DelaySeconds,
     user_id: int = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
 ):
@@ -414,7 +467,7 @@ async def campaign_metrics(
 @router.get("/{campaign_id}/unopened", response_model=list[UnopenedContactOut])
 async def campaign_unopened(
     campaign_id: int,
-    cutoff_days: int | None = None,
+    cutoff_days: int | None = Query(None, ge=0, le=3650),
     exclude_followed_up: bool = False,
     user_id: int = Depends(get_current_user_id),
     session: AsyncSession = Depends(get_session),
@@ -428,7 +481,7 @@ async def campaign_unopened(
 
     cutoff_date = None
     if cutoff_days is not None:
-        cutoff_date = datetime.datetime.now() - datetime.timedelta(days=int(cutoff_days))
+        cutoff_date = utcnow() - datetime.timedelta(days=int(cutoff_days))
 
     rows = await email_repo.list_campaign_unopened(
         user_id=user_id,
@@ -468,28 +521,25 @@ async def campaign_contact_opens(
     if recruiter is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recruiter not found")
 
-    # simplest MVP: reuse existing per-recruiter query (not campaign-filtered),
-    # then filter in python (keeps changes minimal).
-    emails = await email_repo.get_by_recruiter(recruiter_id, user_id)
-    campaign_emails = [e for e in emails if int(getattr(e, "campaign_id", 0) or 0) == int(campaign_id)]
-    out: list[ContactEmailOpenHistoryOut] = []
-    for e in campaign_emails:
-        opens = []
-        for t in getattr(e, "tracking_events", []) or []:
-            opens.append(
-                ContactOpenEventOut(opened_at=t.opened_at, user_agent=t.user_agent, ip_address=t.ip_address)
-            )
-        out.append(
-            ContactEmailOpenHistoryOut(
-                email_id=e.id,
-                email_type=str(e.email_type),
-                status=str(e.status),
-                is_opened=bool(e.is_opened),
-                sent_date=e.created_at,
-                opens=opens,
-            )
+    emails = await email_repo.list_for_campaign_recruiter(
+        user_id=user_id, campaign_id=campaign_id, recruiter_id=recruiter_id
+    )
+    return [
+        ContactEmailOpenHistoryOut(
+            email_id=e.id,
+            email_type=str(e.email_type),
+            status=str(e.status),
+            is_opened=bool(e.is_opened),
+            sent_date=e.created_at,
+            opens=[
+                ContactOpenEventOut(
+                    opened_at=t.opened_at, user_agent=t.user_agent, ip_address=t.ip_address
+                )
+                for t in sorted(e.tracking_events, key=lambda t: t.opened_at, reverse=True)
+            ],
         )
-    return out
+        for e in emails
+    ]
 
 
 @router.get("/{campaign_id}/preview", response_model=CampaignPreviewOut)
@@ -518,11 +568,8 @@ async def campaign_preview(
 
     user = await user_repo.get_by_id(user_id)
     resolved = build_recruiter_context(sample, user)
-    try:
-        subject_rendered = render_template_string(template.subject, resolved)
-        body_html_rendered = render_template_string(template.body_html, resolved)
-    except TemplateRenderError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    subject_rendered = render_subject(template.subject, resolved)
+    body_html_rendered = render_body(template.body_html, resolved)
     return CampaignPreviewOut(
         campaign_id=campaign_id,
         sample_contact={"id": sample.id, "name": sample.name, "email": sample.email, "company": sample.company},

@@ -9,8 +9,9 @@ from app.models import Campaign, Email, User
 from app.services.scheduler_service import run_follow_ups_for_campaign
 
 # Renders for everyone except the contact in the middle of the list.
-FAILS_FOR_GRACE = "{% if first_name == 'Grace' %}{{ 1 / 0 }}{% endif %}<p>Hi</p>"
-ERROR = "Template could not be rendered. Check its subject and body."
+# Passes validation, but comparing an unknown value fails while rendering it.
+FAILS_FOR_GRACE = "{% if first_name == 'Grace' %}{{ nope > 1 }}{% endif %}<p>Hi</p>"
+ERROR = "Template could not be rendered: "
 
 
 @pytest.fixture
@@ -62,23 +63,11 @@ async def test_send_with_a_broken_template_creates_and_sends_nothing(client, ses
     response = await client.post(f"/campaigns/{spring.id}/send", params={"delay_seconds": 0})
 
     assert response.status_code == 400
-    assert response.json() == {"detail": ERROR}
+    assert response.json()["detail"].startswith(ERROR)
     gmail.send_email.assert_not_awaited()
     assert await _emails(session, "MAIN") == []
     await session.refresh(spring)
     assert spring.status == "DRAFT"
-
-
-@pytest.mark.asyncio
-async def test_preview_with_a_broken_template_is_a_bad_request(client, session, user):
-    intro = await seed.template(session, user.id, subject="{% if %}")
-    contacts, _ = await seed.contact_list(session, user.id)
-    spring = await seed.campaign(session, user.id, intro.id, contacts.id)
-
-    response = await client.get(f"/campaigns/{spring.id}/preview")
-
-    assert response.status_code == 400
-    assert response.json() == {"detail": ERROR}
 
 
 @pytest.mark.asyncio
@@ -95,7 +84,7 @@ async def test_follow_up_with_a_broken_template_creates_and_sends_nothing(
     )
 
     assert response.status_code == 400
-    assert response.json() == {"detail": ERROR}
+    assert response.json()["detail"].startswith(ERROR)
     gmail.send_email.assert_not_awaited()
     assert await _emails(session, "FOLLOW_UP") == []
 

@@ -5,23 +5,89 @@ Single source of truth for resolving the placeholder context from a
 templates. Used by both ``campaign_preview`` and the actual send paths
 so previews always match what recipients receive.
 
-Templates are written by users, so they run in Jinja's sandbox.
+Templates are written by users, so they are untrusted. Only variables, simple
+filters and ``if`` blocks are accepted: anything that can loop, call, assign or
+do arithmetic is rejected before it is compiled, and what remains runs in
+Jinja's sandbox.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from jinja2 import ChainableUndefined
+from jinja2 import ChainableUndefined, nodes
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 from app.models import Recruiter, User
 
+MAX_SUBJECT_LENGTH = 255  # The emails.subject and templates.subject columns.
+MAX_BODY_LENGTH = 100_000
 
-_env = ImmutableSandboxedEnvironment(undefined=ChainableUndefined, autoescape=False)
+_ALLOWED_NODES = (
+    nodes.Template, nodes.Output, nodes.TemplateData, nodes.Name, nodes.Const,
+    nodes.Getattr, nodes.Getitem, nodes.Filter, nodes.Test, nodes.Keyword,
+    nodes.If, nodes.CondExpr, nodes.Compare, nodes.Operand, nodes.And, nodes.Or,
+    nodes.Not, nodes.List, nodes.Tuple,
+)
+# No filter here can make its output much longer than its input.
+_ALLOWED_FILTERS = frozenset({
+    "capitalize", "count", "d", "default", "e", "escape", "first", "float",
+    "int", "last", "length", "lower", "string", "striptags", "title", "trim",
+    "truncate", "upper",
+})
+_ALLOWED_TESTS = frozenset({
+    "!=", "==", "defined", "eq", "equalto", "even", "false", "in", "ne",
+    "none", "number", "odd", "string", "true", "undefined",
+})
+_CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f\x85\u2028\u2029]+")
 
 
-class TemplateRenderError(Exception):
-    """A template that cannot be rendered. The message is safe to show users."""
+class TemplateError(ValueError):
+    """A template that cannot be accepted or rendered. The message is safe to show."""
+
+
+def _environment(*, autoescape: bool) -> ImmutableSandboxedEnvironment:
+    env = ImmutableSandboxedEnvironment(undefined=ChainableUndefined, autoescape=autoescape)
+    env.globals.clear()  # No range(), cycler, lipsum and so on.
+    return env
+
+
+# Contact values are escaped in HTML bodies. Subjects are plain text.
+_html_env = _environment(autoescape=True)
+_text_env = _environment(autoescape=False)
+
+
+def _check_node(node: nodes.Node) -> None:
+    if not isinstance(node, _ALLOWED_NODES):
+        raise TemplateError(
+            "Templates can only use {{ variables }}, simple filters and {% if %} blocks"
+        )
+    if isinstance(node, nodes.Filter) and node.name not in _ALLOWED_FILTERS:
+        raise TemplateError(f"The filter '{node.name}' is not supported")
+    if isinstance(node, nodes.Test) and node.name not in _ALLOWED_TESTS:
+        raise TemplateError(f"The test '{node.name}' is not supported")
+    if isinstance(node, nodes.Getattr) and node.attr.startswith("_"):
+        raise TemplateError("Names starting with an underscore are not supported")
+    if isinstance(node, nodes.Getitem) and not (
+        isinstance(node.arg, nodes.Const) and not str(node.arg.value).startswith("_")
+    ):
+        raise TemplateError("Only simple lookups are supported")
+    for child in node.iter_child_nodes():
+        _check_node(child)
+
+
+def validate_template(source: str, *, max_length: int | None = MAX_BODY_LENGTH) -> None:
+    """Raise TemplateError if ``source`` is too long, malformed or not allowed."""
+    if max_length is not None and len(source) > max_length:
+        raise TemplateError(f"Template is longer than {max_length} characters")
+    if "\x00" in source:  # PostgreSQL cannot store it.
+        raise TemplateError("Template contains a NUL character")
+    try:
+        _check_node(_text_env.parse(source))
+    except TemplateError:
+        raise
+    except Exception as exc:  # Syntax errors, and recursion on deep nesting.
+        raise TemplateError(f"Template syntax error: {exc}") from exc
 
 
 def build_recruiter_context(recruiter: Recruiter, user: User | None = None) -> dict[str, Any]:
@@ -42,20 +108,27 @@ def build_recruiter_context(recruiter: Recruiter, user: User | None = None) -> d
     }
 
 
-def render_template_string(text: str | None, ctx: dict[str, Any]) -> str:
-    """Render a Jinja-style ``text`` using ``ctx``.
+def _render(env: ImmutableSandboxedEnvironment, text: str | None, ctx: dict[str, Any]) -> str:
+    """Render ``text`` using ``ctx``; ``None`` renders as an empty string.
 
-    Returns an empty string for ``None`` so callers don't need to guard.
     Missing variables render as empty (lenient) so existing templates that
     reference unsupported placeholders don't blow up the send.
-    Raises TemplateRenderError if the template is malformed, attempts something
-    the sandbox forbids, or fails while running.
     """
     if not text:
         return ""
+    # Rows saved before validation existed are checked here too.
+    validate_template(text, max_length=None)
     try:
-        return _env.from_string(text).render(**ctx)
-    except Exception as exc:  # A template can raise almost any exception.
-        raise TemplateRenderError(
-            "Template could not be rendered. Check its subject and body."
-        ) from exc
+        return env.from_string(text).render(**ctx)
+    except Exception as exc:
+        raise TemplateError(f"Template could not be rendered: {exc}") from exc
+
+
+def render_body(text: str | None, ctx: dict[str, Any]) -> str:
+    """Render an HTML body. Values are escaped; the template's own HTML is kept."""
+    return _render(_html_env, text, ctx)
+
+
+def render_subject(text: str | None, ctx: dict[str, Any]) -> str:
+    """Render a subject line: plain text on a single line that fits the database."""
+    return _CONTROL_CHARACTERS.sub(" ", _render(_text_env, text, ctx))[:MAX_SUBJECT_LENGTH]
