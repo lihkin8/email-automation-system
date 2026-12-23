@@ -3,8 +3,6 @@
 They take a shared token instead of a user's cookie, and do not exist unless
 INTERNAL_JOB_TOKEN is set.
 """
-import hmac
-
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
@@ -15,15 +13,11 @@ from app.services.jobs import Jobs
 from app.services.outbox import Outbox
 from app.services.sweep import run_sweep
 from app.validation import RowId
+from app.web_security import require_shared_token
 
 
 def require_job_token(x_internal_job_token: str | None = Header(None)) -> None:
-    expected = settings.internal_job_token
-    if not expected:
-        raise HTTPException(status_code=404, detail="Not Found")
-    # Bytes, because compare_digest refuses text that is not ASCII.
-    if not hmac.compare_digest((x_internal_job_token or "").encode(), expected.encode()):
-        raise HTTPException(status_code=401, detail="Invalid job token")
+    require_shared_token(settings.internal_job_token, x_internal_job_token)
 
 
 router = APIRouter(
