@@ -20,7 +20,7 @@ function resolve(value, ...args) {
   return typeof value === "function" ? value(...args) : value;
 }
 
-function fireConfetti() {
+export function fireConfetti() {
   // Two side bursts, like a "Campaign Sent" celebration.
   const baseOpts = {
     particleCount: 90,
