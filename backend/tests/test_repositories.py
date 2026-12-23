@@ -1,5 +1,4 @@
 """Tests for repository methods."""
-import datetime
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 
@@ -186,7 +185,7 @@ def test_email_model_declares_nullable_sent_at():
 
 @pytest.mark.asyncio
 async def test_email_update_status_sets_sent_at_when_sent():
-    from app.models import EmailStatus
+    from app.models import EmailStatus, get_pst_time
     from app.repositories import EmailRepository
 
     mock_email = MagicMock()
@@ -199,10 +198,11 @@ async def test_email_update_status_sets_sent_at_when_sent():
     mock_session = AsyncMock()
     mock_session.execute.return_value = mock_result
 
-    before = datetime.datetime.now()
+    # sent_at is stored as Pacific time, whatever the server's time zone is.
+    before = get_pst_time()
     repo = EmailRepository(mock_session)
     await repo.update_status(1, EmailStatus.SENT)
-    after = datetime.datetime.now()
+    after = get_pst_time()
 
     assert mock_email.status == EmailStatus.SENT
     assert before <= mock_email.sent_at <= after
