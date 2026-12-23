@@ -1,6 +1,5 @@
 """Tests for campaign preview + metrics endpoints — KAN-26/KAN-28."""
 
-import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi.testclient import TestClient

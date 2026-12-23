@@ -1,5 +1,4 @@
 """Tests for POST /contacts/upload and POST /contacts endpoints."""
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
 

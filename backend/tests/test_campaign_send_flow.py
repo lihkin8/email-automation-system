@@ -70,7 +70,7 @@ def test_send_campaign_happy_path_marks_completed_and_returns_counts():
         "app.routers.campaigns.storage.download_resume"
     ) as MockDownload, patch(
         "app.routers.campaigns.GmailService"
-    ) as MockGmail, patch(
+    ), patch(
         "app.routers.campaigns.decrypt_token", return_value="plaintext-refresh-token"
     ), patch(
         "app.routers.campaigns.CampaignSendService"

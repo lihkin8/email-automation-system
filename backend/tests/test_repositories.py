@@ -73,7 +73,7 @@ async def test_campaign_delete_cascades_tracking_then_emails_then_campaign():
     order: tracking events, then emails, then the campaign itself.
     """
     from app.repositories import CampaignRepository
-    from app.models import Email, EmailTracking, Campaign
+    from app.models import Campaign
 
     mock_campaign = MagicMock(spec=Campaign)
     mock_campaign.id = 2

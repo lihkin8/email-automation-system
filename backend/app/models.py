@@ -1,6 +1,6 @@
 # app/models.py
 import datetime
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, Boolean, Enum
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, Boolean
 from sqlalchemy.orm import relationship, declarative_base
 import enum
 from sqlalchemy.dialects.postgresql import ENUM, JSONB
@@ -40,7 +40,7 @@ class EmailStatus(str, enum.Enum):
     PENDING = "PENDING"
     SENT = "SENT"
     FAILED = "FAILED"
-    
+
 class CampaignStatus(str, enum.Enum):
     DRAFT = "DRAFT"
     RUNNING = "RUNNING"

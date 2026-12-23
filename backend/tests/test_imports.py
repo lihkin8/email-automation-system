@@ -1,21 +1,23 @@
-def test_imports():
-    try:
-        import fastapi
-        import uvicorn
-        import sqlalchemy
-        import psycopg2
-        import alembic
-        import google.auth
-        import googleapiclient
-        import jinja2
-        import dotenv
-        import pydantic
-        import boto3
-        
-        print("✅ All packages imported successfully!")
-        
-    except ImportError as e:
-        print(f"❌ Import Error: {e}")
+"""Smoke test: every runtime dependency can be imported."""
+import importlib
 
-if __name__ == "__main__":
-    test_imports()
+_PACKAGES = [
+    "alembic",
+    "asyncpg",
+    "authlib.integrations.starlette_client",
+    "boto3",
+    "dotenv",
+    "fastapi",
+    "google.auth",
+    "googleapiclient",
+    "jinja2",
+    "psycopg2",
+    "pydantic",
+    "sqlalchemy",
+    "uvicorn",
+]
+
+
+def test_imports():
+    for name in _PACKAGES:
+        importlib.import_module(name)

@@ -4,7 +4,6 @@ from sqlalchemy.orm import sessionmaker
 from app.config import settings
 from urllib.parse import urlparse
 from dotenv import load_dotenv
-import os
 
 load_dotenv()
 

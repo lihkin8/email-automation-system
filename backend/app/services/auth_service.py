@@ -36,11 +36,11 @@ def decode_jwt(token: str) -> dict:
     """Decode and verify a JWT. Raises 401 on invalid or expired token."""
     try:
         return jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
-    except JWTError:
+    except JWTError as err:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired session",
-        )
+        ) from err
 
 
 async def get_db() -> AsyncSession:
