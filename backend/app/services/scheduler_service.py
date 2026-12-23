@@ -108,19 +108,21 @@ async def run_follow_ups_for_campaign(
 
         # Render everything first, so a broken template changes nothing.
         rendered = []
+        seen_recruiter_ids: set[int] = set()
         for main_email in candidates:
             already = await email_repo.has_follow_up_for_recruiter_campaign(
                 user_id=user_id,
                 campaign_id=campaign_id,
                 recruiter_id=main_email.recruiter_id,
             )
-            if already:
+            if already or main_email.recruiter_id in seen_recruiter_ids:
                 continue
 
             recruiter = await recruiter_repo.get_by_id(main_email.recruiter_id, user_id)
             if recruiter is None:
                 continue
 
+            seen_recruiter_ids.add(main_email.recruiter_id)
             ctx = build_recruiter_context(recruiter, user)
             rendered.append(
                 (
