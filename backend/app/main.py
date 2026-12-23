@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,6 +8,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.dependencies import get_jobs
+from app.frontend import DEFAULT_DIRECTORY, install_frontend
 from app.middleware import UploadLimitMiddleware
 from app.repositories import InUseError
 from app.routers import (
@@ -103,3 +105,10 @@ async def _in_use_error(request: Request, exc: InUseError):
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+
+install_frontend(
+    app,
+    Path(settings.static_dir) if settings.static_dir else DEFAULT_DIRECTORY,
+    https=settings.base_url.startswith("https://"),
+)
