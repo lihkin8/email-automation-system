@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 
-import { sanitizeHtml } from "@/lib/sanitizeHtml";
+import HtmlPreview from "@/components/HtmlPreview";
 import { generateTemplateHtml } from "@/utils/templateGenerator";
 
 import { Button } from "@/components/ui/button";
@@ -225,15 +225,11 @@ export default function GuidedTemplateBuilder({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="min-h-[460px] rounded-md border border-border bg-white p-4 text-sm text-zinc-900">
+            <div className="min-h-[460px] overflow-hidden rounded-md border border-border bg-white text-sm text-zinc-900">
               {isComplete ? (
-                <div
-                  dangerouslySetInnerHTML={{
-                    __html: sanitizeHtml(generatedHtml),
-                  }}
-                />
+                <HtmlPreview html={generatedHtml} className="h-[460px]" />
               ) : (
-                <p className="text-zinc-500">
+                <p className="p-4 text-zinc-500">
                   Fill in all required fields to see a preview.
                 </p>
               )}

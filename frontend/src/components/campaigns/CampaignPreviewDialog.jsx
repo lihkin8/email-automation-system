@@ -1,12 +1,11 @@
 import React from "react";
 import { Pause, Play, Repeat2, Send } from "lucide-react";
 
-import { sanitizeHtml } from "@/lib/sanitizeHtml";
-
 import AutoFollowUpToggle from "@/components/campaigns/AutoFollowUpToggle";
 import CampaignSendProgress from "@/components/campaigns/CampaignSendProgress";
 import { canFollowUp } from "@/components/campaigns/campaignStatus";
 import StatusBadge from "@/components/campaigns/StatusBadge";
+import HtmlPreview from "@/components/HtmlPreview";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -180,12 +179,8 @@ export default function CampaignPreviewDialog({
               </aside>
 
               <section className="bg-muted/10 p-6">
-                <div className="mx-auto min-h-[520px] max-w-2xl rounded-lg border border-border bg-white p-6 text-zinc-900 shadow-sm">
-                  <div
-                    dangerouslySetInnerHTML={{
-                      __html: sanitizeHtml(preview.body_html_rendered),
-                    }}
-                  />
+                <div className="mx-auto max-w-2xl overflow-hidden rounded-lg border border-border bg-white shadow-sm">
+                  <HtmlPreview html={preview.body_html_rendered} className="h-[520px]" />
                 </div>
               </section>
             </div>

@@ -117,8 +117,10 @@ describe("CampaignsPage", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveClass("max-w-5xl");
     expect(within(dialog).getByText("Hi Jane")).toBeInTheDocument();
-    expect(dialog.innerHTML).toContain("<p>Hello</p>");
-    expect(dialog.innerHTML).not.toContain("onerror");
+    const frame = within(dialog).getByTitle("Email preview");
+    expect(frame).toHaveAttribute("sandbox", "");
+    expect(frame.getAttribute("srcdoc")).toContain("<p>Hello</p>");
+    expect(frame.getAttribute("srcdoc")).not.toContain("onerror");
   });
 });
 
