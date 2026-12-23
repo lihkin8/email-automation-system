@@ -30,7 +30,7 @@ def _override_session():
 
 def test_onboarding_status_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    resp = client.get("/onboarding/status")
+    resp = client.get("/api/onboarding/status")
     assert resp.status_code == 401
 
 
@@ -40,7 +40,7 @@ def test_onboarding_status_returns_shape():
     app.dependency_overrides[get_session] = _override_session()
 
     client = TestClient(app)
-    resp = client.get("/onboarding/status")
+    resp = client.get("/api/onboarding/status")
 
     app.dependency_overrides.clear()
 

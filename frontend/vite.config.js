@@ -6,34 +6,19 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ mode }) => {
-  // Merge .env files (none committed) with process.env from the host (Netlify
-  // dashboard vars land here). loadEnv("", ...) returns ALL vars, then we
-  // filter for VITE_*; this is more forgiving than Vite's default lookup,
-  // which has bitten us on Netlify builds when process.env arrived late.
-  // Tests must not depend on a developer's env files, which may point at a
-  // live backend.
-  const testEnv = {
-    VITE_API_URL: "http://localhost:8000",
-    VITE_TRACKING_PIXEL_URL: "http://localhost:8000/track/pixel",
-  };
+  // VITE_API_URL comes from the host's environment (the Netlify dashboard) or a
+  // local .env file, and is empty when the API serves the frontend. Tests must
+  // not depend on a developer's env files, which may point at a live backend.
+  const testEnv = { VITE_API_URL: "" };
   const isTest = mode === "test";
   const fileEnv = isTest ? testEnv : loadEnv(mode, process.cwd(), "VITE_");
   const hostEnv = isTest ? {} : process.env;
   const apiUrl = hostEnv.VITE_API_URL ?? fileEnv.VITE_API_URL ?? "";
-  const pixelUrl =
-    hostEnv.VITE_TRACKING_PIXEL_URL ?? fileEnv.VITE_TRACKING_PIXEL_URL ?? "";
-
-  if (!isTest) {
-    console.log("[vite] mode =", mode);
-    console.log(
-      "[vite] VITE_API_URL =",
-      apiUrl ? apiUrl : "<EMPTY — bundle will hit the wrong origin>"
-    );
-    console.log(
-      "[vite] VITE_TRACKING_PIXEL_URL =",
-      pixelUrl ? pixelUrl : "<EMPTY>"
-    );
-  }
+  // The backend that `npm run dev` forwards API requests to.
+  const apiProxy = process.env.DEV_API_PROXY || "http://localhost:8000";
+  const proxy = Object.fromEntries(
+    ["/api", "/auth", "/track", "/health"].map((prefix) => [`^${prefix}(/|$)`, apiProxy])
+  );
 
   return {
     plugins: [react()],
@@ -45,6 +30,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       open: false,
+      proxy,
     },
     preview: {
       port: 4173,
@@ -55,7 +41,6 @@ export default defineConfig(({ mode }) => {
     },
     define: {
       "import.meta.env.VITE_API_URL": JSON.stringify(apiUrl),
-      "import.meta.env.VITE_TRACKING_PIXEL_URL": JSON.stringify(pixelUrl),
     },
     test: {
       globals: true,

@@ -2,7 +2,8 @@
 // Replaces axios. Lives at the top of the data layer so every request runs
 // through the same lifecycle (timing, error mapping, JSON handling, cookies).
 
-const BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+import { API_ORIGIN } from "@/lib/config";
+
 
 /** Threshold (ms) for marking a request as a likely Render cold-start. */
 const COLD_START_MS = 2500;
@@ -67,7 +68,10 @@ async function parseBody(response) {
 }
 
 function buildUrl(path, params) {
-  const url = new URL(`${BASE_URL}${path.startsWith("/") ? path : `/${path}`}`);
+  const url = new URL(
+    `${API_ORIGIN}${path.startsWith("/") ? path : `/${path}`}`,
+    window.location.origin
+  );
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value === undefined || value === null) continue;
@@ -80,7 +84,7 @@ function buildUrl(path, params) {
 /**
  * Core fetch wrapper.
  * @param {object} opts
- * @param {string} opts.path           Path relative to VITE_API_URL (e.g. "/templates")
+ * @param {string} opts.path           Path on the API (e.g. "/api/templates")
  * @param {string} [opts.method]       HTTP verb. Defaults to "GET".
  * @param {object} [opts.params]       Query params.
  * @param {any}    [opts.body]         JSON body (auto-stringified). Pass FormData for uploads.
@@ -98,14 +102,6 @@ async function request({
   signal,
   onUploadProgress,
 } = {}) {
-  if (!BASE_URL) {
-    throw new ApiError({
-      status: 0,
-      message:
-        "VITE_API_URL is not set. Add it to .env.local and restart the dev server.",
-    });
-  }
-
   const url = buildUrl(path, params);
   const isFormData = body instanceof FormData;
   const init = {

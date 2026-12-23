@@ -75,16 +75,15 @@ app.add_middleware(
 )
 app.add_middleware(SecurityHeadersMiddleware)
 
-app.include_router(auth.router)
-app.include_router(contacts.router)
-app.include_router(templates.router)
-app.include_router(campaigns.router)
-app.include_router(tracking.router)
-app.include_router(analytics.router)
-app.include_router(users.router)
-app.include_router(onboarding.router)
-app.include_router(internal.router)
-app.include_router(opens.router)
+# The JSON API. Its paths are under /api because the frontend's pages have URLs
+# such as /campaigns and /contacts.
+for module in (analytics, campaigns, contacts, onboarding, templates, users):
+    app.include_router(module.router, prefix="/api")
+
+# These stay at the root: the OAuth callback URL is registered with Google, sent
+# emails hold pixel URLs, and the tracker Worker and job runner call /internal.
+for module in (auth, tracking, internal, opens):
+    app.include_router(module.router)
 
 
 @app.exception_handler(TemplateError)

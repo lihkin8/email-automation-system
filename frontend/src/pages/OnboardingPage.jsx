@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { LOGIN_URL } from "@/lib/config";
 import { fetchOnboardingStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -26,8 +27,6 @@ import {
 } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
-
-const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 
 export default function OnboardingPage() {
   const [loading, setLoading] = useState(true);
@@ -59,7 +58,7 @@ export default function OnboardingPage() {
         "Connect your Google account so we can send campaign emails from your address.",
       done: !!status?.gmail_connected,
       icon: Mail,
-      cta: { label: "Connect Gmail", href: `${API_URL}/auth/login` },
+      cta: { label: "Connect Gmail", href: LOGIN_URL },
     },
     {
       key: "resume",

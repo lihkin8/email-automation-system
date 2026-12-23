@@ -10,7 +10,7 @@ async def test_contact_open_history_lists_the_opens_of_that_campaign(client, ses
     autumn = await seed.campaign(session, user.id, intro.id, contacts.id)
     await seed.email(session, user.id, autumn.id, recruiter.id, opens=1)
 
-    response = await client.get(f"/campaigns/{spring.id}/contacts/{recruiter.id}/opens")
+    response = await client.get(f"/api/campaigns/{spring.id}/contacts/{recruiter.id}/opens")
 
     assert response.status_code == 200
     (history,) = response.json()
@@ -21,7 +21,7 @@ async def test_contact_open_history_lists_the_opens_of_that_campaign(client, ses
 @pytest.mark.asyncio
 async def test_unopened_contacts_can_exclude_followed_up(client, session, user):
     _, _, recruiter, spring, _ = await seed.sent_campaign(session, user.id)
-    url = f"/campaigns/{spring.id}/unopened"
+    url = f"/api/campaigns/{spring.id}/unopened"
     params = {"exclude_followed_up": True}
     assert len((await client.get(url, params=params)).json()) == 1
 

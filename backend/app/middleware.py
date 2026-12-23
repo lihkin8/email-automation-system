@@ -8,8 +8,8 @@ from app.services.uploads import MAX_CONTACT_FILE_BYTES, MAX_RESUME_BYTES, too_l
 _MULTIPART_OVERHEAD = 64 * 1024
 
 UPLOAD_LIMITS = {
-    "/users/resume": MAX_RESUME_BYTES,
-    "/contacts/upload": MAX_CONTACT_FILE_BYTES,
+    "/api/users/resume": MAX_RESUME_BYTES,
+    "/api/contacts/upload": MAX_CONTACT_FILE_BYTES,
 }
 
 

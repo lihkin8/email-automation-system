@@ -10,8 +10,8 @@ async def test_company_analytics_counts_each_open_once(client, session, user):
     await seed.email(session, user.id, spring.id, recruiter.id, email_type="FOLLOW_UP", opens=2)
     await seed.email(session, user.id, spring.id, recruiter.id)
 
-    listed = (await client.get("/company-analytics")).json()["company_analytics"][0]
-    details = (await client.get("/company/Acme")).json()["company_details"]
+    listed = (await client.get("/api/company-analytics")).json()["company_analytics"][0]
+    details = (await client.get("/api/company/Acme")).json()["company_details"]
 
     expected = {"total_emails": 3, "opened_emails": 2, "follow_ups": 1, "total_opens": 5}
     for body in (listed, details):
@@ -23,4 +23,4 @@ async def test_company_analytics_counts_each_open_once(client, session, user):
 
 @pytest.mark.asyncio
 async def test_unknown_company_is_not_found(client):
-    assert (await client.get("/company/Nowhere")).status_code == 404
+    assert (await client.get("/api/company/Nowhere")).status_code == 404

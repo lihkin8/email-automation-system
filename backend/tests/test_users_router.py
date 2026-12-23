@@ -59,14 +59,14 @@ def _override_session_with_user(user):
 
 def test_get_settings_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    assert client.get("/users/settings").status_code == 401
+    assert client.get("/api/users/settings").status_code == 401
 
 
 def test_get_settings_no_resume_not_connected():
     user = _make_user(gmail_refresh_token=None)
     app.dependency_overrides[get_current_user] = _override_auth(user)
     app.dependency_overrides[get_session] = _override_session()
-    response = TestClient(app).get("/users/settings")
+    response = TestClient(app).get("/api/users/settings")
     app.dependency_overrides.clear()
 
     assert response.status_code == 200
@@ -83,7 +83,7 @@ def test_get_settings_gmail_connected():
     user = _make_user(gmail_refresh_token="encrypted_token")
     app.dependency_overrides[get_current_user] = _override_auth(user)
     app.dependency_overrides[get_session] = _override_session()
-    response = TestClient(app).get("/users/settings")
+    response = TestClient(app).get("/api/users/settings")
     app.dependency_overrides.clear()
 
     assert response.json()["gmail_connected"] is True
@@ -95,7 +95,7 @@ def test_get_settings_with_resume_returns_presigned_url():
     app.dependency_overrides[get_session] = _override_session()
 
     with patch("app.routers.users.storage.get_presigned_url", return_value="https://r2.example.com/signed"):
-        response = TestClient(app).get("/users/settings")
+        response = TestClient(app).get("/api/users/settings")
     app.dependency_overrides.clear()
 
     data = response.json()
@@ -107,14 +107,14 @@ def test_get_settings_with_resume_returns_presigned_url():
 
 def test_patch_settings_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    assert client.patch("/users/settings", json={"follow_up_days": 5}).status_code == 401
+    assert client.patch("/api/users/settings", json={"follow_up_days": 5}).status_code == 401
 
 
 def test_patch_settings_updates_follow_up_days():
     user = _make_user()
     app.dependency_overrides[get_current_user] = _override_auth(user)
     app.dependency_overrides[get_session] = _override_session_with_user(user)
-    response = TestClient(app).patch("/users/settings", json={"follow_up_days": 7})
+    response = TestClient(app).patch("/api/users/settings", json={"follow_up_days": 7})
     app.dependency_overrides.clear()
 
     assert response.status_code == 200
@@ -124,7 +124,7 @@ def test_patch_settings_updates_follow_up_days():
 def test_patch_settings_rejects_zero():
     app.dependency_overrides[get_current_user] = _override_auth()
     app.dependency_overrides[get_session] = _override_session()
-    response = TestClient(app).patch("/users/settings", json={"follow_up_days": 0})
+    response = TestClient(app).patch("/api/users/settings", json={"follow_up_days": 0})
     app.dependency_overrides.clear()
     assert response.status_code == 422
 
@@ -132,7 +132,7 @@ def test_patch_settings_rejects_zero():
 def test_patch_settings_rejects_above_30():
     app.dependency_overrides[get_current_user] = _override_auth()
     app.dependency_overrides[get_session] = _override_session()
-    response = TestClient(app).patch("/users/settings", json={"follow_up_days": 31})
+    response = TestClient(app).patch("/api/users/settings", json={"follow_up_days": 31})
     app.dependency_overrides.clear()
     assert response.status_code == 422
 
@@ -141,7 +141,7 @@ def test_patch_settings_rejects_above_30():
 
 def test_upload_resume_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    assert client.post("/users/resume").status_code == 401
+    assert client.post("/api/users/resume").status_code == 401
 
 
 def test_upload_resume_rejects_invalid_content_type():
@@ -149,7 +149,7 @@ def test_upload_resume_rejects_invalid_content_type():
     app.dependency_overrides[get_current_user] = _override_auth(user)
     app.dependency_overrides[get_session] = _override_session_with_user(user)
     response = TestClient(app, raise_server_exceptions=False).post(
-        "/users/resume",
+        "/api/users/resume",
         files={"file": ("notes.txt", b"hello", "text/plain")},
     )
     app.dependency_overrides.clear()
@@ -164,7 +164,7 @@ def test_upload_resume_success():
     with patch("app.routers.users.storage.upload_resume", return_value="resumes/1/cv.pdf"), \
          patch("app.routers.users.storage.get_presigned_url", return_value="https://r2.example.com/signed"):
         response = TestClient(app).post(
-            "/users/resume",
+            "/api/users/resume",
             files={"file": ("cv.pdf", b"%PDF fake", "application/pdf")},
         )
     app.dependency_overrides.clear()
@@ -182,7 +182,7 @@ def test_upload_resume_deletes_the_replaced_file():
          patch("app.routers.users.storage.upload_resume", return_value="resumes/1/new.pdf"), \
          patch("app.routers.users.storage.get_presigned_url", return_value="https://r2.example.com/signed"):
         TestClient(app).post(
-            "/users/resume",
+            "/api/users/resume",
             files={"file": ("new.pdf", b"%PDF fake", "application/pdf")},
         )
     app.dependency_overrides.clear()
@@ -194,14 +194,14 @@ def test_upload_resume_deletes_the_replaced_file():
 
 def test_delete_resume_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    assert client.delete("/users/resume").status_code == 401
+    assert client.delete("/api/users/resume").status_code == 401
 
 
 def test_delete_resume_404_when_no_resume():
     user = _make_user(resume_url=None)
     app.dependency_overrides[get_current_user] = _override_auth(user)
     app.dependency_overrides[get_session] = _override_session()
-    response = TestClient(app, raise_server_exceptions=False).delete("/users/resume")
+    response = TestClient(app, raise_server_exceptions=False).delete("/api/users/resume")
     app.dependency_overrides.clear()
     assert response.status_code == 404
 
@@ -212,7 +212,7 @@ def test_delete_resume_success():
     app.dependency_overrides[get_session] = _override_session_with_user(user)
 
     with patch("app.routers.users.storage.delete_resume") as mock_delete:
-        response = TestClient(app).delete("/users/resume")
+        response = TestClient(app).delete("/api/users/resume")
     app.dependency_overrides.clear()
 
     assert response.status_code == 204

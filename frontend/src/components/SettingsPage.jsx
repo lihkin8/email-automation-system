@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 
+import { LOGIN_URL } from "@/lib/config";
 import {
   deleteResume,
   fetchSettings,
@@ -46,8 +47,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-
-const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 
 export default function SettingsPage() {
   const [settings, setSettings] = useState(null);
@@ -330,7 +329,7 @@ export default function SettingsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      window.location.href = `${API_URL}/auth/login`;
+                      window.location.href = LOGIN_URL;
                     }}
                   >
                     <RefreshCcw />
@@ -339,7 +338,7 @@ export default function SettingsPage() {
                 </div>
               </div>
               <a
-                href={`${API_URL}/auth/login`}
+                href={LOGIN_URL}
                 className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
               >
                 Open OAuth consent

@@ -69,7 +69,7 @@ def test_create_campaign_returns_201():
 
         client = TestClient(app)
         response = client.post(
-            "/campaigns",
+            "/api/campaigns",
             json={
                 "name": "My Campaign",
                 "template_id": 10,
@@ -91,7 +91,7 @@ def test_create_campaign_returns_201():
 def test_create_campaign_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
     response = client.post(
-        "/campaigns",
+        "/api/campaigns",
         json={"name": "x", "template_id": 1, "contact_list_id": 1},
     )
     assert response.status_code == 401
@@ -109,7 +109,7 @@ def test_list_campaigns_returns_200():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        response = client.get("/campaigns")
+        response = client.get("/api/campaigns")
 
         app.dependency_overrides.clear()
 
@@ -121,7 +121,7 @@ def test_list_campaigns_returns_200():
 
 def test_list_campaigns_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    response = client.get("/campaigns")
+    response = client.get("/api/campaigns")
     assert response.status_code == 401
 
 
@@ -137,7 +137,7 @@ def test_get_campaign_returns_200():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        response = client.get("/campaigns/5")
+        response = client.get("/api/campaigns/5")
 
         app.dependency_overrides.clear()
 
@@ -155,7 +155,7 @@ def test_get_campaign_returns_404_when_not_found():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app, raise_server_exceptions=False)
-        response = client.get("/campaigns/999")
+        response = client.get("/api/campaigns/999")
 
         app.dependency_overrides.clear()
 
@@ -174,7 +174,7 @@ def test_update_campaign_returns_200():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        response = client.put("/campaigns/3", json={"name": "Updated"})
+        response = client.put("/api/campaigns/3", json={"name": "Updated"})
 
         app.dependency_overrides.clear()
 
@@ -192,7 +192,7 @@ def test_update_campaign_returns_404_when_not_found():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app, raise_server_exceptions=False)
-        response = client.put("/campaigns/999", json={"name": "x"})
+        response = client.put("/api/campaigns/999", json={"name": "x"})
 
         app.dependency_overrides.clear()
 
@@ -209,7 +209,7 @@ def test_delete_campaign_returns_204():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        response = client.delete("/campaigns/1")
+        response = client.delete("/api/campaigns/1")
 
         app.dependency_overrides.clear()
 
@@ -226,7 +226,7 @@ def test_delete_campaign_returns_404_when_not_found():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app, raise_server_exceptions=False)
-        response = client.delete("/campaigns/999")
+        response = client.delete("/api/campaigns/999")
 
         app.dependency_overrides.clear()
 

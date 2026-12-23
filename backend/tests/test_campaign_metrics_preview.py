@@ -64,7 +64,7 @@ def test_campaign_metrics_returns_counts_and_rate():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        resp = client.get("/campaigns/1/metrics")
+        resp = client.get("/api/campaigns/1/metrics")
 
         app.dependency_overrides.clear()
 
@@ -104,7 +104,7 @@ def test_campaign_preview_renders_template_with_first_contact():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        resp = client.get("/campaigns/1/preview")
+        resp = client.get("/api/campaigns/1/preview")
 
         app.dependency_overrides.clear()
 

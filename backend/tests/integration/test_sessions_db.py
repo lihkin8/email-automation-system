@@ -10,7 +10,7 @@ from app.services.auth_service import create_jwt
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "method, url",
-    [("get", "/auth/me"), ("get", "/analytics"), ("get", "/templates"), ("patch", "/users/settings")],
+    [("get", "/auth/me"), ("get", "/api/analytics"), ("get", "/api/templates"), ("patch", "/api/users/settings")],
 )
 async def test_a_request_uses_one_session(
     anonymous_client, session_factory, session, user, monkeypatch, method, url

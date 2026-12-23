@@ -2,6 +2,7 @@ import React from "react";
 import { motion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 
+import { LOGIN_URL } from "@/lib/config";
 import {
   Card,
   CardContent,
@@ -11,11 +12,9 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
-const API_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
-
 export default function LoginPage() {
   const handleLogin = () => {
-    window.location.href = `${API_URL}/auth/login`;
+    window.location.href = LOGIN_URL;
   };
 
   return (

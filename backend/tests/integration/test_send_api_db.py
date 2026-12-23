@@ -40,12 +40,12 @@ async def test_send_queues_triggers_and_returns_at_once(
 ):
     spring, _ = await _campaign(session, user.id, "Ada L", "Bob S")
 
-    response = await client.post(f"/campaigns/{spring.id}/send?delay_seconds=30")
+    response = await client.post(f"/api/campaigns/{spring.id}/send?delay_seconds=30")
 
     assert response.status_code == 202
     assert response.json() == {"campaign_id": spring.id, "queued": 2, "skipped": 0}
     assert jobs.triggers == [(user.id, 0)]
-    progress = (await client.get(f"/campaigns/{spring.id}/send-progress")).json()
+    progress = (await client.get(f"/api/campaigns/{spring.id}/send-progress")).json()
     assert progress == {
         "campaign_id": spring.id,
         "status": "RUNNING",
@@ -66,7 +66,7 @@ async def test_concurrent_clicks_queue_each_person_once(
     spring, _ = await _campaign(session, user.id, "Ada L", "Bob S", "Cy Y")
 
     responses = await asyncio.gather(
-        *(client.post(f"/campaigns/{spring.id}/send") for _ in range(6))
+        *(client.post(f"/api/campaigns/{spring.id}/send") for _ in range(6))
     )
 
     assert [r.status_code for r in responses] == [202] * 6
@@ -90,7 +90,7 @@ async def test_one_email_per_address_whatever_the_case(client, session, user, co
             ),
         )
 
-    assert (await client.post(f"/campaigns/{spring.id}/send")).json() == {
+    assert (await client.post(f"/api/campaigns/{spring.id}/send")).json() == {
         "campaign_id": spring.id,
         "queued": 1,
         "skipped": 2,
@@ -111,7 +111,7 @@ async def test_send_adds_only_people_not_yet_emailed(client, session, user, conn
         ),
     )
 
-    assert (await client.post(f"/campaigns/{spring.id}/send")).json() == {
+    assert (await client.post(f"/api/campaigns/{spring.id}/send")).json() == {
         "campaign_id": spring.id,
         "queued": 1,
         "skipped": 1,
@@ -123,8 +123,8 @@ async def test_send_succeeds_when_the_trigger_fails(client, session, user, conne
     spring, _ = await _campaign(session, user.id)
     jobs.broken = True
 
-    assert (await client.post(f"/campaigns/{spring.id}/send")).status_code == 202
-    assert (await client.get(f"/campaigns/{spring.id}")).json()["status"] == "RUNNING"
+    assert (await client.post(f"/api/campaigns/{spring.id}/send")).status_code == 202
+    assert (await client.get(f"/api/campaigns/{spring.id}")).json()["status"] == "RUNNING"
 
 
 @pytest.mark.asyncio
@@ -133,7 +133,7 @@ async def test_send_checks_everything_before_queueing(
 ):
     spring, _ = await _campaign(session, user.id)
 
-    disconnected = await client.post(f"/campaigns/{spring.id}/send")
+    disconnected = await client.post(f"/api/campaigns/{spring.id}/send")
     assert disconnected.status_code == 400 and "Gmail" in disconnected.json()["detail"]
 
     user.gmail_refresh_token = encrypt_token("refresh")
@@ -142,10 +142,10 @@ async def test_send_checks_everything_before_queueing(
     spring.contact_list_id = empty.id
     await session.commit()
 
-    assert (await client.post(f"/campaigns/{spring.id}/send")).status_code == 400
-    assert (await client.post("/campaigns/999/send")).status_code == 404
+    assert (await client.post(f"/api/campaigns/{spring.id}/send")).status_code == 400
+    assert (await client.post("/api/campaigns/999/send")).status_code == 404
     assert await _emails(session_factory) == []
-    assert (await client.get(f"/campaigns/{spring.id}")).json()["status"] == "DRAFT"
+    assert (await client.get(f"/api/campaigns/{spring.id}")).json()["status"] == "DRAFT"
 
 
 @pytest.mark.asyncio
@@ -154,12 +154,12 @@ async def test_auto_follow_up_is_off_until_chosen(client, session, user):
     contacts, _ = await seed.contact_list(session, user.id)
     body = {"name": "A", "template_id": intro.id, "contact_list_id": contacts.id}
 
-    created = (await client.post("/campaigns", json=body)).json()
+    created = (await client.post("/api/campaigns", json=body)).json()
     assert created["auto_follow_up"] is False
-    url = f"/campaigns/{created['id']}"
+    url = f"/api/campaigns/{created['id']}"
     assert (await client.put(url, json={"auto_follow_up": True})).json()["auto_follow_up"]
     assert (await client.put(url, json={"auto_follow_up": None})).status_code == 422
-    opted_in = await client.post("/campaigns", json={**body, "auto_follow_up": True})
+    opted_in = await client.post("/api/campaigns", json={**body, "auto_follow_up": True})
     assert opted_in.json()["auto_follow_up"] is True
 
 
@@ -178,14 +178,14 @@ async def test_manual_follow_ups_queue_once_and_send(
     client, session, session_factory, user, connected, outbox, gmail, jobs
 ):
     spring, _ = await _followable(session, user.id)  # auto_follow_up is off.
-    url = f"/campaigns/{spring.id}/follow-ups/run?delay_seconds=0"
+    url = f"/api/campaigns/{spring.id}/follow-ups/run?delay_seconds=0"
 
     first, second = await asyncio.gather(client.post(url), client.post(url))
 
     assert (first.status_code, second.status_code) == (202, 202)
     assert sorted([first.json()["queued"], second.json()["queued"]]) == [0, 1]
     assert jobs.triggers == [(user.id, 0)]
-    progress = (await client.get(f"/campaigns/{spring.id}/send-progress")).json()
+    progress = (await client.get(f"/api/campaigns/{spring.id}/send-progress")).json()
     assert (progress["follow_ups_pending"], progress["total"]) == (1, 1)
 
     await outbox.send_batch(user.id)
@@ -201,7 +201,7 @@ async def test_manual_follow_ups_queue_once_and_send(
 @pytest.mark.asyncio
 async def test_manual_follow_ups_refuse_what_cannot_be_sent(client, session, user):
     spring, _ = await _followable(session, user.id)
-    url = f"/campaigns/{spring.id}/follow-ups/run"
+    url = f"/api/campaigns/{spring.id}/follow-ups/run"
     assert "Gmail" in (await client.post(url)).json()["detail"]
 
     user.gmail_refresh_token = encrypt_token("refresh")
@@ -212,7 +212,7 @@ async def test_manual_follow_ups_refuse_what_cannot_be_sent(client, session, use
     spring.follow_up_template_id = None
     await session.commit()
     assert (await client.post(url)).status_code == 400
-    assert (await client.post("/campaigns/999/follow-ups/run")).status_code == 404
+    assert (await client.post("/api/campaigns/999/follow-ups/run")).status_code == 404
 
 
 async def _sweep(session_factory, jobs):
