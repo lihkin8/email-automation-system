@@ -71,7 +71,10 @@ if [ "$WRANGLER" = ./node_modules/.bin/wrangler ] && [ ! -x "$TRACKER_DIR/node_m
 fi
 
 step "Cloudflare account"
-wr whoami </dev/null || die "wrangler is not signed in. Run: cd tracker && npx wrangler login"
+# Only the --json form exits with an error when signed out.
+wr whoami --json </dev/null >/dev/null ||
+  die "wrangler is not signed in. Run: cd tracker && npx wrangler login"
+wr whoami </dev/null
 say ""
 say "This will deploy the Worker 'open-tracker' with its D1 database '$DATABASE'."
 say "  Opens are forwarded to: $BASE_URL"

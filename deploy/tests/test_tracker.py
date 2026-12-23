@@ -83,7 +83,15 @@ def test_asks_before_changing_anything(ready):
     result = ready.run("tracker.sh", answer="n\n")
 
     assert result.returncode == 1
-    assert [c.split()[0] for c in ready.commands("wrangler")] == ["whoami"]
+    assert {c.split()[0] for c in ready.commands("wrangler")} == {"whoami"}
+
+
+@needs_node
+def test_says_to_log_in_when_signed_out(ready):
+    result = ready.run("tracker.sh", "--yes", STUB_FAIL="wrangler whoami")
+
+    assert result.returncode == 1 and "wrangler login" in result.stderr
+    assert len(ready.calls("wrangler")) == 1
 
 
 @needs_node
