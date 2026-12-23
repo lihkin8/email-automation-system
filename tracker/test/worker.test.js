@@ -395,3 +395,7 @@ async function backlog(count) {
     ),
   );
 }
+
+it("exports only its handlers, as the Workers runtime requires", async () => {
+  expect(Object.keys(await import("../src/index.js"))).toEqual(["default"]);
+});

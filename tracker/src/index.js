@@ -6,8 +6,8 @@
 import { forwardDue, forwardNew, pingLegacyHost } from "./forward.js";
 import { deleteDelivered, saveOpen } from "./store.js";
 
-export const FORWARD_CRON = "*/5 * * * *";
-export const KEEPALIVE_CRON = "*/10 * * * *";
+const FORWARD_CRON = "*/5 * * * *";
+const KEEPALIVE_CRON = "*/10 * * * *";
 
 // The same path the app serves. The user id fits the app's integer column, and
 // tracking ids are the lower-case UUIDs the app generates.
