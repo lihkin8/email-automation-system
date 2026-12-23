@@ -13,9 +13,10 @@ says in which order to do these steps so that nothing breaks.
 | `deploy/gcp/deploy.sh` | Builds, migrates, deploys. `--rollback` goes back. |
 | `deploy/tracker.sh` | Deploys the pixel Worker and its database. |
 
-Each script shows the project, account and region and asks before changing
-anything (`--yes` skips the question). None reads or changes your gcloud
-defaults: every command names the project from `config.env`.
+Each script says what it is about to change and where (for Google: project,
+account and region) and asks first; `--yes` skips the question. None uses or
+changes your gcloud default project: every command names the one in
+`config.env`. They do run as whichever account `gcloud` is signed in to.
 
 ## Before you start
 

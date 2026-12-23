@@ -13,6 +13,9 @@ The Worker holds no database credentials for the app.
 
 ## Setup
 
+`deploy/tracker.sh` does all of this when the app is deployed with
+[deploy/gcp](../deploy/gcp/README.md). By hand, for an app hosted elsewhere:
+
 Needs Node 22.19 or later (`.nvmrc`) and a Cloudflare account.
 
 ```sh
