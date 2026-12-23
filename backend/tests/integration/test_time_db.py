@@ -3,7 +3,7 @@ import datetime
 import time
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 import seed
 from app.models import EmailTracking
@@ -62,9 +62,9 @@ def server_time_zone(request, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("age_seconds, recorded", [(2, 0), (60, 1)])
-async def test_opens_just_after_sending_are_ignored(
-    server_time_zone, client, session, user, age_seconds, recorded
+@pytest.mark.parametrize("age_seconds, automatic", [(2, True), (60, False)])
+async def test_opens_just_after_sending_are_marked_automatic(
+    server_time_zone, client, session, user, age_seconds, automatic
 ):
     _, _, _, _, sent = await seed.sent_campaign(session, user.id)
     sent.sent_at = utcnow() - datetime.timedelta(seconds=age_seconds)
@@ -72,7 +72,7 @@ async def test_opens_just_after_sending_are_ignored(
 
     await client.get(f"/track/{user.id}/{sent.tracking_id}.gif")
 
-    assert await session.scalar(select(func.count(EmailTracking.id))) == recorded
+    assert await session.scalar(select(EmailTracking.likely_automatic)) is automatic
 
 
 @pytest.mark.asyncio

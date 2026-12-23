@@ -1,24 +1,26 @@
-"""Tracking router — KAN-27.
+"""The built-in open-tracking pixel.
 
-Implements open-tracking pixel endpoints.
+- ``GET /track/{user_id}/{tracking_id}.gif``
+- ``GET /track/pixel``: a deprecated URL form, answered with 410.
 
-- Spec endpoint:    GET /track/{user_id}/{tracking_id}.gif
-- Compatibility:    GET /track/pixel?email_id={email_id}
-
-These endpoints are intentionally unauthenticated (email clients call them),
-but they validate ownership via DB lookups before writing tracking events.
+These are unauthenticated because mail clients call them. The image is always
+returned, so a reply never says whether an email exists or the database is up.
+The tracker Worker (tracker/) serves the same path for TRACKING_BASE_URL.
 """
 
-import datetime
+import ipaddress
+import logging
 import re
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_session
-from app.repositories import EmailRepository, EmailTrackingRepository
+from app.services.opens import OpenEvent, record_open
 from app.timeutils import utcnow
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/track", tags=["tracking"])
 
@@ -40,9 +42,6 @@ _GIF_1X1_TRANSPARENT = (
     b";"  # trailer
 )
 
-_GMAIL_PROXY_UA_RE = re.compile(r"googleimageproxy|ggpht|googleusercontent", re.IGNORECASE)
-
-
 def _gif_response() -> Response:
     return Response(
         content=_GIF_1X1_TRANSPARENT,
@@ -54,46 +53,44 @@ def _gif_response() -> Response:
     )
 
 
-def _seconds_since_sent(sent_at: datetime.datetime | None, now: datetime.datetime) -> float | None:
-    if sent_at is None:
-        return None
-    return (now - sent_at).total_seconds()
+# A positive integer that fits the id column.
+_USER_ID_RE = re.compile(r"[1-9][0-9]{0,8}")
 
 
-def _should_ignore_open(sent_at: datetime.datetime | None, user_agent: str | None) -> bool:
-    seconds_since_sent = _seconds_since_sent(sent_at, utcnow())
-    if seconds_since_sent is None:
-        return False
-    if seconds_since_sent < settings.tracking_ignore_window_seconds:
-        return True
-    if user_agent and _GMAIL_PROXY_UA_RE.search(user_agent) and seconds_since_sent < 30:
-        return True
-    return False
+def _client_ip(request: Request) -> str | None:
+    peer = request.client.host if request.client else None
+    if not settings.trusted_proxy:
+        return peer
+    # The last entry is the one our proxy added; earlier ones are the caller's.
+    forwarded = ",".join(request.headers.getlist("x-forwarded-for")).split(",")[-1].strip()
+    try:
+        return str(ipaddress.ip_address(forwarded))
+    except ValueError:
+        return peer
 
 
 @router.get("/{user_id}/{tracking_id}.gif")
 async def track_open_gif(
-    user_id: int,
+    user_id: str,
     tracking_id: str,
     request: Request,
     session: AsyncSession = Depends(get_session),
 ):
-    email_repo = EmailRepository(session)
-    tracking_repo = EmailTrackingRepository(session)
-
-    email_obj = await email_repo.get_by_tracking_id(tracking_id)
-    if email_obj is None or int(email_obj.user_id) != int(user_id):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
-
-    user_agent = request.headers.get("user-agent")
-    if not _should_ignore_open(getattr(email_obj, "sent_at", None), user_agent):
-        await tracking_repo.add_open_event(
-            user_id=int(email_obj.user_id),
-            email_id=int(email_obj.id),
-            user_agent=user_agent,
-            ip_address=request.client.host if request.client else None,
-        )
-        await email_repo.update_opened_status(int(email_obj.id), True)
+    if _USER_ID_RE.fullmatch(user_id):
+        try:
+            await record_open(
+                session,
+                OpenEvent(
+                    user_id=int(user_id),
+                    tracking_id=tracking_id,
+                    opened_at=utcnow(),
+                    ip=_client_ip(request),
+                    user_agent=request.headers.get("user-agent"),
+                ),
+            )
+        except Exception as exc:
+            # The type only: database errors can carry statements and values.
+            logger.warning("Could not record an open: %s", type(exc).__name__)
     return _gif_response()
 
 
