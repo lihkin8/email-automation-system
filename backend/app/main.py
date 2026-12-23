@@ -1,5 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
@@ -7,6 +8,7 @@ import logging
 import os
 import asyncio
 from app.routers import auth, contacts, templates, campaigns, tracking, analytics, users, onboarding
+from app.services.template_render import TemplateError
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,11 @@ app.include_router(tracking.router)
 app.include_router(analytics.router)
 app.include_router(users.router)
 app.include_router(onboarding.router)
+
+
+@app.exception_handler(TemplateError)
+async def _template_error(request: Request, exc: TemplateError):
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
 @app.on_event("startup")

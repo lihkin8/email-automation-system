@@ -17,6 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_session
 from app.dependencies import get_current_user_id
 from app.repositories import TemplateRepository
+from app.services.template_render import (
+    MAX_BODY_LENGTH,
+    MAX_SUBJECT_LENGTH,
+    TemplateError,
+    validate_template,
+)
 
 router = APIRouter(prefix="/templates", tags=["templates"])
 
@@ -51,6 +57,19 @@ class TemplateOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+def _check_templates(subject: str | None, body_html: str | None) -> None:
+    for label, source, limit in (
+        ("Subject", subject, MAX_SUBJECT_LENGTH),
+        ("Body", body_html, MAX_BODY_LENGTH),
+    ):
+        if source is None:
+            continue
+        try:
+            validate_template(source, max_length=limit)
+        except TemplateError as exc:
+            raise HTTPException(status_code=422, detail=f"{label}: {exc}") from exc
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.post("", status_code=201, response_model=TemplateOut)
@@ -60,6 +79,7 @@ async def create_template(
     session: AsyncSession = Depends(get_session),
 ):
     """Create a new email template for the current user."""
+    _check_templates(body.subject, body.body_html)
     repo = TemplateRepository(session)
     template = await repo.create(
         user_id=user_id,
@@ -104,6 +124,7 @@ async def update_template(
     session: AsyncSession = Depends(get_session),
 ):
     """Update a template. Returns 404 if not found or not owned by user."""
+    _check_templates(body.subject, body.body_html)
     repo = TemplateRepository(session)
     template = await repo.update(
         template_id,

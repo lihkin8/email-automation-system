@@ -23,7 +23,12 @@ from app.services.auth_service import decrypt_token
 from app.services.campaign_send_service import SendItemResult, inject_tracking_pixel
 from app.services.email_service import GmailService
 from app.services.follow_up_service import FollowUpService
-from app.services.template_render import build_recruiter_context, render_template_string
+from app.services.template_render import (
+    TemplateError,
+    build_recruiter_context,
+    render_body,
+    render_subject,
+)
 from app.services import storage
 
 logger = logging.getLogger(__name__)
@@ -96,9 +101,8 @@ async def run_follow_ups_for_campaign(
         gmail = GmailService.from_refresh_token(refresh_token)
         svc = FollowUpService(gmail)
 
-        items: list[tuple[str, str, str]] = []
-        follow_up_email_ids: list[int] = []
-
+        # Render everything first, so a broken template changes nothing.
+        rendered = []
         for main_email in candidates:
             already = await email_repo.has_follow_up_for_recruiter_campaign(
                 user_id=user_id,
@@ -113,18 +117,29 @@ async def run_follow_ups_for_campaign(
                 continue
 
             ctx = build_recruiter_context(recruiter, user)
-            subject_rendered = render_template_string(follow_up_template.subject, ctx)
-            body_rendered = render_template_string(follow_up_template.body_html, ctx)
+            rendered.append(
+                (
+                    main_email.recruiter_id,
+                    recruiter.email,
+                    render_subject(follow_up_template.subject, ctx),
+                    render_body(follow_up_template.body_html, ctx),
+                )
+            )
+
+        items: list[tuple[str, str, str]] = []
+        follow_up_email_ids: list[int] = []
+
+        for recruiter_id, to_email, subject_rendered, body_rendered in rendered:
             follow_email = await email_repo.create_for_campaign(
                 user_id=user_id,
                 campaign_id=campaign_id,
-                recruiter_id=main_email.recruiter_id,
+                recruiter_id=recruiter_id,
                 subject=subject_rendered,
                 email_type=EmailType.FOLLOW_UP,
             )
             pixel_url = f"{settings.base_url}/track/{user_id}/{follow_email.tracking_id}.gif"
             body_html = inject_tracking_pixel(body_rendered, pixel_url=pixel_url)
-            items.append((recruiter.email, subject_rendered, body_html))
+            items.append((to_email, subject_rendered, body_html))
             follow_up_email_ids.append(follow_email.id)
 
         base["queued"] = len(follow_up_email_ids)
@@ -158,6 +173,9 @@ async def run_follow_ups_for_campaign(
 
         base["sent"] = sum(1 for r in results if r.ok)
         base["failed"] = len(results) - base["sent"]
+
+    except TemplateError as exc:
+        base["skipped"] = str(exc)
 
     except Exception as exc:  # noqa: BLE001
         logger.error("run_follow_ups_for_campaign(%d) error: %s", campaign_id, exc)

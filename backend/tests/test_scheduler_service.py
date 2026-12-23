@@ -140,7 +140,8 @@ async def test_run_follow_ups_for_campaign_returns_sent_and_failed_counts():
          patch("app.services.scheduler_service.GmailService") as MockGmailSvc, \
          patch("app.services.scheduler_service.FollowUpService") as MockFollowSvc, \
          patch("app.services.scheduler_service.build_recruiter_context", return_value={}), \
-         patch("app.services.scheduler_service.render_template_string", return_value="rendered"), \
+         patch("app.services.scheduler_service.render_subject", return_value="rendered"), \
+         patch("app.services.scheduler_service.render_body", return_value="rendered"), \
          patch("app.services.scheduler_service.inject_tracking_pixel", return_value="<html>"):
 
         campaign_repo = AsyncMock()
