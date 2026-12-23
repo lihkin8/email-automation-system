@@ -6,8 +6,6 @@ dummy values here for fields that aren't exercised in tests.
 import os
 
 os.environ.setdefault("NEON_DB_URL", "postgresql+asyncpg://test:test@localhost/test")
-os.environ.setdefault("GMAIL_CREDENTIALS_PATH", "/tmp/creds.json")
-os.environ.setdefault("TRACKING_PIXEL_BASE_URL", "http://localhost")
 os.environ.setdefault("BASE_URL", "http://localhost")
 os.environ.setdefault("R2_ACCOUNT_ID", "test")
 os.environ.setdefault("R2_ACCESS_KEY_ID", "test")

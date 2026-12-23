@@ -6,7 +6,6 @@ def test_imports():
         import psycopg2
         import alembic
         import google.auth
-        import google_auth_oauthlib
         import googleapiclient
         import jinja2
         import dotenv

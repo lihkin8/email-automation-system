@@ -1,10 +1,12 @@
 # app/config.py
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
+    # Unknown keys are ignored so that a .env (or host) that still defines
+    # removed settings does not stop the app from starting.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
     neon_db_url: str
-    gmail_credentials_path: str
-    tracking_pixel_base_url: str
     base_url: str
     r2_account_id: str
     r2_access_key_id: str
@@ -16,8 +18,5 @@ class Settings(BaseSettings):
     fernet_key: str
     frontend_url: str = "http://localhost:3000"
     tracking_ignore_window_seconds: int = 10
-
-    class Config:
-        env_file = ".env"
 
 settings = Settings()
