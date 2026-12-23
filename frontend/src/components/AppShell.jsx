@@ -1,4 +1,4 @@
-import React, { useContext, useMemo, useState } from "react";
+import React, { Suspense, useContext, useMemo, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -17,6 +17,8 @@ import {
   Users,
 } from "lucide-react";
 
+import ErrorBoundary from "@/components/ErrorBoundary";
+import PageFallback from "@/components/PageFallback";
 import { AuthContext } from "@/components/RequireAuth";
 import { logout } from "@/lib/api";
 import { useTheme } from "@/lib/theme";
@@ -254,7 +256,12 @@ export default function AppShell() {
               transition={{ duration: 0.18, ease: "easeOut" }}
               className="mx-auto w-full max-w-6xl"
             >
-              <Outlet />
+              {/* Inside the keyed element, so another page starts clean. */}
+              <ErrorBoundary>
+                <Suspense fallback={<PageFallback />}>
+                  <Outlet />
+                </Suspense>
+              </ErrorBoundary>
             </motion.div>
           </AnimatePresence>
         </main>
