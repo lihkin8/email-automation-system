@@ -236,7 +236,7 @@ async def test_shutdown_stops_between_emails(queue, outbox, user, gmail):
     gmail.during_send = stop
     await queue()
 
-    assert await outbox.send_batch(user.id, stopping) is None
+    assert await outbox.send_batch(user.id, stopping) == 0  # The rest is due now.
     assert len(gmail.attempts) == 1
 
 

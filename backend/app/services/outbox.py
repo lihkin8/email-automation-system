@@ -168,7 +168,9 @@ class Outbox:
     async def send_batch(self, user_id: int, stopping: asyncio.Event | None = None) -> float | None:
         """Send what is due for one user, for at most the time budget.
 
-        Returns the seconds until another batch is needed, or None.
+        Returns the seconds until another batch is needed, or None. Setting
+        ``stopping`` ends the batch between two emails; the answer then still
+        says when the rest of the queue is due.
         """
         stopping = stopping or asyncio.Event()
         deadline = self.clock() + datetime.timedelta(seconds=self.budget_seconds)
@@ -263,7 +265,7 @@ class Outbox:
                     next_attempt_at=None,
                 )
                 unknown_in_a_row = 0
-        return None if stopping.is_set() else await self._due_in(user_id)
+        return await self._due_in(user_id)
 
     async def _claim(self, user_id: int) -> "_Claim | _Wait | object | None":
         async with self.sessions() as session, session.begin():
