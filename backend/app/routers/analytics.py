@@ -10,11 +10,47 @@ router = APIRouter(tags=["analytics"])
 
 
 def _open_count_subq():
+    """One row per opened email, so joining it never multiplies emails."""
     return (
-        select(EmailTracking.email_id, func.count(EmailTracking.id).label("open_count"))
+        select(
+            EmailTracking.email_id,
+            func.count(EmailTracking.id).label("open_count"),
+            func.max(EmailTracking.opened_at).label("last_opened_at"),
+        )
         .group_by(EmailTracking.email_id)
         .subquery()
     )
+
+
+def _company_aggregates(user_id: int):
+    """Email and open totals per company, shared by both company endpoints."""
+    opens = _open_count_subq()
+    return (
+        select(
+            Recruiter.company,
+            func.count(Email.id).label("total_emails"),
+            func.count(Email.id).filter(Email.is_opened.is_(True)).label("opened_emails"),
+            func.count(Email.id).filter(Email.email_type == EmailType.FOLLOW_UP).label("follow_ups"),
+            func.coalesce(func.sum(opens.c.open_count), 0).label("total_opens"),
+            func.max(opens.c.last_opened_at).label("last_interaction"),
+        )
+        .select_from(Recruiter)
+        .join(Email, Recruiter.id == Email.recruiter_id)
+        .outerjoin(opens, Email.id == opens.c.email_id)
+        .where(Recruiter.user_id == user_id)
+        .group_by(Recruiter.company)
+        .order_by(Recruiter.company)
+    )
+
+
+def _aggregate_dict(row) -> dict:
+    return {
+        "total_emails": row["total_emails"],
+        "opened_emails": row["opened_emails"],
+        "follow_ups": row["follow_ups"],
+        "total_opens": int(row["total_opens"]),
+        "last_interaction": row["last_interaction"].isoformat() if row["last_interaction"] else None,
+    }
 
 
 def _row_to_email_dict(row) -> dict:
@@ -86,24 +122,7 @@ async def get_company_analytics(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ):
-    ocsq = _open_count_subq()
-    result = await session.execute(
-        select(
-            Recruiter.company,
-            func.count(distinct(Email.id)).label("total_emails"),
-            func.count(distinct(Email.id)).filter(Email.is_opened.is_(True)).label("opened_emails"),
-            func.count(distinct(Email.id)).filter(Email.email_type == EmailType.FOLLOW_UP).label("follow_ups"),
-            func.coalesce(func.sum(ocsq.c.open_count), 0).label("total_opens"),
-            func.max(EmailTracking.opened_at).label("last_interaction"),
-        )
-        .select_from(Recruiter)
-        .join(Email, Recruiter.id == Email.recruiter_id)
-        .outerjoin(ocsq, Email.id == ocsq.c.email_id)
-        .outerjoin(EmailTracking, Email.id == EmailTracking.email_id)
-        .where(Recruiter.user_id == current_user.id)
-        .group_by(Recruiter.company)
-        .order_by(Recruiter.company)
-    )
+    result = await session.execute(_company_aggregates(current_user.id))
     agg_rows = result.mappings().all()
 
     status_result = await session.execute(
@@ -120,11 +139,7 @@ async def get_company_analytics(
         "company_analytics": [
             {
                 "company": row["company"],
-                "total_emails": row["total_emails"],
-                "opened_emails": row["opened_emails"],
-                "follow_ups": row["follow_ups"],
-                "total_opens": int(row["total_opens"]),
-                "last_interaction": row["last_interaction"].isoformat() if row["last_interaction"] else None,
+                **_aggregate_dict(row),
                 "email_statuses": ", ".join(sorted(statuses.get(row["company"], set()))),
             }
             for row in agg_rows
@@ -138,34 +153,14 @@ async def get_company_details(
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ):
-    ocsq = _open_count_subq()
     result = await session.execute(
-        select(
-            func.count(distinct(Email.id)).label("total_emails"),
-            func.count(distinct(Email.id)).filter(Email.is_opened.is_(True)).label("opened_emails"),
-            func.count(distinct(Email.id)).filter(Email.email_type == EmailType.FOLLOW_UP).label("follow_ups"),
-            func.coalesce(func.sum(ocsq.c.open_count), 0).label("total_opens"),
-            func.max(EmailTracking.opened_at).label("last_interaction"),
-        )
-        .select_from(Recruiter)
-        .join(Email, Recruiter.id == Email.recruiter_id)
-        .outerjoin(ocsq, Email.id == ocsq.c.email_id)
-        .outerjoin(EmailTracking, Email.id == EmailTracking.email_id)
-        .where(Recruiter.user_id == current_user.id, Recruiter.company == company_name)
+        _company_aggregates(current_user.id).where(Recruiter.company == company_name)
     )
     row = result.mappings().first()
     if row is None or row["total_emails"] == 0:
         raise HTTPException(status_code=404, detail="Company not found")
 
-    return {
-        "company_details": {
-            "total_emails": row["total_emails"],
-            "opened_emails": row["opened_emails"],
-            "follow_ups": row["follow_ups"],
-            "total_opens": int(row["total_opens"]),
-            "last_interaction": row["last_interaction"].isoformat() if row["last_interaction"] else None,
-        }
-    }
+    return {"company_details": _aggregate_dict(row)}
 
 
 @router.get("/company/{company_name}/emails")

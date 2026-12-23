@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy.future import select
 from sqlalchemy import func, case, exists, delete
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased, selectinload
 from app.models import Recruiter, Email, EmailTracking, EmailStatus, EmailType, User, ContactList, Template, Campaign
 from app.importers.base import RecruiterData
 from app.timeutils import utcnow
@@ -93,10 +94,18 @@ class EmailRepository:
             return email_obj
         return None
 
-    async def get_by_recruiter(self, recruiter_id: int, user_id: int) -> List[Email]:
+    async def list_for_campaign_recruiter(
+        self, *, user_id: int, campaign_id: int, recruiter_id: int
+    ) -> List[Email]:
+        """One contact's emails in one campaign, with their open events loaded."""
         result = await self.session.execute(
             select(Email)
-            .where(Email.recruiter_id == recruiter_id, Email.user_id == user_id)
+            .where(
+                Email.user_id == user_id,
+                Email.campaign_id == campaign_id,
+                Email.recruiter_id == recruiter_id,
+            )
+            .options(selectinload(Email.tracking_events))
             .order_by(Email.created_at.desc())
         )
         return result.scalars().all()
@@ -214,8 +223,6 @@ class EmailRepository:
         cutoff_date: datetime.datetime | None,
         exclude_followed_up: bool,
     ) -> list[tuple[Recruiter, Email]]:
-        from app.models import Recruiter
-
         stmt = (
             select(Recruiter, Email)
             .join(Email, Email.recruiter_id == Recruiter.id)
@@ -232,12 +239,14 @@ class EmailRepository:
         if cutoff_date is not None:
             stmt = stmt.where(Email.created_at < cutoff_date)
         if exclude_followed_up:
+            # An alias, so the subquery does not correlate with the outer emails.
+            follow_up = aliased(Email)
             follow_up_exists = exists(
-                select(Email.id).where(
-                    Email.user_id == user_id,
-                    Email.campaign_id == campaign_id,
-                    Email.recruiter_id == Recruiter.id,
-                    Email.email_type == EmailType.FOLLOW_UP,
+                select(follow_up.id).where(
+                    follow_up.user_id == user_id,
+                    follow_up.campaign_id == campaign_id,
+                    follow_up.recruiter_id == Recruiter.id,
+                    follow_up.email_type == EmailType.FOLLOW_UP,
                 )
             )
             stmt = stmt.where(~follow_up_exists)

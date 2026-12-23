@@ -461,28 +461,25 @@ async def campaign_contact_opens(
     if recruiter is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Recruiter not found")
 
-    # simplest MVP: reuse existing per-recruiter query (not campaign-filtered),
-    # then filter in python (keeps changes minimal).
-    emails = await email_repo.get_by_recruiter(recruiter_id, user_id)
-    campaign_emails = [e for e in emails if int(getattr(e, "campaign_id", 0) or 0) == int(campaign_id)]
-    out: list[ContactEmailOpenHistoryOut] = []
-    for e in campaign_emails:
-        opens = []
-        for t in getattr(e, "tracking_events", []) or []:
-            opens.append(
-                ContactOpenEventOut(opened_at=t.opened_at, user_agent=t.user_agent, ip_address=t.ip_address)
-            )
-        out.append(
-            ContactEmailOpenHistoryOut(
-                email_id=e.id,
-                email_type=str(e.email_type),
-                status=str(e.status),
-                is_opened=bool(e.is_opened),
-                sent_date=e.created_at,
-                opens=opens,
-            )
+    emails = await email_repo.list_for_campaign_recruiter(
+        user_id=user_id, campaign_id=campaign_id, recruiter_id=recruiter_id
+    )
+    return [
+        ContactEmailOpenHistoryOut(
+            email_id=e.id,
+            email_type=str(e.email_type),
+            status=str(e.status),
+            is_opened=bool(e.is_opened),
+            sent_date=e.created_at,
+            opens=[
+                ContactOpenEventOut(
+                    opened_at=t.opened_at, user_agent=t.user_agent, ip_address=t.ip_address
+                )
+                for t in sorted(e.tracking_events, key=lambda t: t.opened_at, reverse=True)
+            ],
         )
-    return out
+        for e in emails
+    ]
 
 
 @router.get("/{campaign_id}/preview", response_model=CampaignPreviewOut)
