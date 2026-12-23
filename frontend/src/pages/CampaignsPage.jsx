@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Eye,
   MoreHorizontal,
   Plus,
-  RefreshCcw,
   Repeat2,
   Send,
   Trash2,
@@ -235,14 +234,6 @@ export default function CampaignsPage() {
         return cs;
       },
     }
-  );
-
-  const resolvedVars = useMemo(
-    () =>
-      preview?.resolved_variables
-        ? Object.entries(preview.resolved_variables)
-        : [],
-    [preview]
   );
 
   return (
