@@ -3,13 +3,16 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from app.db_url import DatabaseSettings, sync_url
+from app.db_url import DatabaseSettings, SettingsError, sync_url
 from app.models import Base
 
 config = context.config
 
 # Only the database: migrations need none of the application's other settings.
-database_url = DatabaseSettings().database_url
+try:
+    database_url = DatabaseSettings().database_url
+except SettingsError as error:
+    raise SystemExit(str(error)) from None
 if not database_url:
     raise SystemExit("DATABASE_URL (or NEON_DB_URL) is not set")
 

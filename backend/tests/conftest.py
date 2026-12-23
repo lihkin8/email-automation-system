@@ -9,6 +9,8 @@ import os
 # Assigned, not defaulted: a developer's shell must never lead tests to a real
 # database. DATABASE_URL beats NEON_DB_URL, including one in a .env file.
 os.environ["DATABASE_URL"] = "postgresql+asyncpg://test@localhost/test"
+# A file named in a developer's shell would fill in settings the tests leave out.
+os.environ.pop("ENV_FILE", None)
 os.environ.setdefault("BASE_URL", "http://localhost")
 os.environ.setdefault("R2_ACCOUNT_ID", "test")
 os.environ.setdefault("R2_ACCESS_KEY_ID", "test")

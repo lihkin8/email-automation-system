@@ -1,4 +1,6 @@
-"""Every setting, read from the environment or a .env file in the working folder.
+"""Every setting, read from the environment or from a file.
+
+The file is .env in the working folder, or the one ENV_FILE names.
 
 A setting that only one mode needs is required only in that mode. Importing this
 module with a missing or invalid setting stops with one message that names them
@@ -10,13 +12,9 @@ from urllib.parse import urlsplit
 from cryptography.fernet import Fernet
 from pydantic import AliasChoices, Field, ValidationError, model_validator
 
-from app.db_url import DatabaseSettings, parse_url
+from app.db_url import DatabaseSettings, SettingsError, parse_url
 
 _NOT_SET = "is not set"
-
-
-class SettingsError(RuntimeError):
-    """The configuration cannot be used."""
 
 
 def _either(name: str, older: str):
