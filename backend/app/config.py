@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     job_target_url: str = ""  # Where tasks call back; base_url if empty.
 
     @model_validator(mode="after")
+    def _a_batch_outlasts_the_delay(self):
+        if self.send_time_budget_seconds <= self.send_delay_seconds:
+            raise ValueError("SEND_TIME_BUDGET_SECONDS must be longer than SEND_DELAY_SECONDS")
+        return self
+
+    @model_validator(mode="after")
     def _cloud_tasks_is_configured(self):
         if self.job_backend == "cloud_tasks":
             missing = [

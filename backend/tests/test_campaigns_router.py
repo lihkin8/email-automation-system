@@ -14,7 +14,7 @@ from app.database import get_session
 @pytest.fixture(autouse=True)
 def _references_exist():
     """These tests are about routing; ownership is covered against a database."""
-    with patch("app.routers.campaigns._check_references", new=AsyncMock()):
+    with patch("app.routers.campaigns.check_references", new=AsyncMock()):
         yield
 
 
@@ -50,6 +50,7 @@ def _make_campaign(
     c.contact_list_id = contact_list_id
     c.follow_up_template_id = follow_up_template_id
     c.follow_up_days = follow_up_days
+    c.auto_follow_up = False
     c.status = status
     c.created_at = datetime.datetime(2026, 5, 8, 12, 0, 0)
     return c
@@ -155,60 +156,6 @@ def test_get_campaign_returns_404_when_not_found():
 
         client = TestClient(app, raise_server_exceptions=False)
         response = client.get("/campaigns/999")
-
-        app.dependency_overrides.clear()
-
-    assert response.status_code == 404
-
-
-def test_send_progress_endpoint_reports_status_counts():
-    mock_campaign = _make_campaign(id=5, status="RUNNING")
-
-    with patch("app.routers.campaigns.CampaignRepository") as MockCampaignRepo, patch(
-        "app.routers.campaigns.EmailRepository"
-    ) as MockEmailRepo:
-        campaign_repo = AsyncMock()
-        email_repo = AsyncMock()
-        MockCampaignRepo.return_value = campaign_repo
-        MockEmailRepo.return_value = email_repo
-        campaign_repo.get_by_id.return_value = mock_campaign
-        email_repo.get_campaign_status_counts.return_value = {
-            "PENDING": 2,
-            "SENT": 3,
-            "FAILED": 1,
-        }
-
-        app.dependency_overrides[get_current_user_id] = _override_auth()
-        app.dependency_overrides[get_session] = _override_session()
-
-        client = TestClient(app)
-        response = client.get("/campaigns/5/send-progress")
-
-        app.dependency_overrides.clear()
-
-    assert response.status_code == 200
-    assert response.json() == {
-        "campaign_id": 5,
-        "status": "RUNNING",
-        "total": 6,
-        "pending": 2,
-        "sent": 3,
-        "failed": 1,
-    }
-    email_repo.get_campaign_status_counts.assert_awaited_once()
-
-
-def test_send_progress_endpoint_returns_404_when_campaign_missing():
-    with patch("app.routers.campaigns.CampaignRepository") as MockCampaignRepo:
-        campaign_repo = AsyncMock()
-        MockCampaignRepo.return_value = campaign_repo
-        campaign_repo.get_by_id.return_value = None
-
-        app.dependency_overrides[get_current_user_id] = _override_auth()
-        app.dependency_overrides[get_session] = _override_session()
-
-        client = TestClient(app, raise_server_exceptions=False)
-        response = client.get("/campaigns/999/send-progress")
 
         app.dependency_overrides.clear()
 

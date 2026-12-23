@@ -1,5 +1,4 @@
 """Unsafe or broken templates through the API."""
-from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import func, select
@@ -33,7 +32,7 @@ async def test_oversized_templates_cannot_be_saved(client):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("source", [ESCAPE, "{{ broken "])
-async def test_stored_bad_template_is_a_clean_error(client, session, user, source):
+async def test_stored_bad_template_is_a_clean_error(client, session, user, source, jobs):
     """Rows saved before validation existed must not run or give a 500."""
     user.gmail_refresh_token = "encrypted"
     await session.commit()
@@ -48,20 +47,10 @@ async def test_stored_bad_template_is_a_clean_error(client, session, user, sourc
     preview = await client.get(f"/campaigns/{spring.id}/preview")
     assert preview.status_code == 400
 
-    gmail = AsyncMock()
-    with patch("app.routers.campaigns.GmailService") as send_gmail, patch(
-        "app.services.scheduler_service.GmailService"
-    ) as follow_gmail, patch("app.routers.campaigns.decrypt_token", return_value="t"), patch(
-        "app.services.scheduler_service.decrypt_token", return_value="t"
-    ):
-        send_gmail.from_refresh_token.return_value = gmail
-        follow_gmail.from_refresh_token.return_value = gmail
-        sent = await client.post(f"/campaigns/{spring.id}/send", params={"delay_seconds": 0})
-        followed = await client.post(
-            f"/campaigns/{spring.id}/follow-ups/run", params={"delay_seconds": 0}
-        )
+    sent = await client.post(f"/campaigns/{spring.id}/send")
+    followed = await client.post(f"/campaigns/{spring.id}/follow-ups/run")
 
     assert (sent.status_code, followed.status_code) == (400, 400)
-    gmail.send_email.assert_not_awaited()
+    assert jobs.triggers == []
     assert await session.scalar(select(func.count(Email.id))) == 1
     assert (await client.get(f"/campaigns/{spring.id}")).json()["status"] == "DRAFT"

@@ -3,6 +3,7 @@
 All Settings fields are required at instantiation time, so we set
 dummy values here for fields that aren't exercised in tests.
 """
+import base64
 import os
 
 os.environ.setdefault("NEON_DB_URL", "postgresql+asyncpg://test:test@localhost/test")
@@ -14,5 +15,5 @@ os.environ.setdefault("R2_BUCKET_NAME", "test")
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test")
 os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test")
 os.environ.setdefault("JWT_SECRET", "test-jwt-secret")
-os.environ.setdefault("FERNET_KEY", "dGVzdC10ZXN0LXRlc3QtdGVzdC10ZXN0LXRlc3Q=")
+os.environ.setdefault("FERNET_KEY", base64.urlsafe_b64encode(bytes(32)).decode())
 os.environ.setdefault("FRONTEND_URL", "http://localhost:3000")

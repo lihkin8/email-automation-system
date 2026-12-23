@@ -228,3 +228,8 @@ def test_cloud_tasks_needs_its_settings():
 def test_unknown_backends_are_refused():
     with pytest.raises(ValidationError):
         _settings(job_backend="celery")
+
+
+def test_a_batch_must_outlast_the_delay_between_sends():
+    with pytest.raises(ValidationError):
+        _settings(send_delay_seconds=30, send_time_budget_seconds=30)

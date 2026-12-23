@@ -1,12 +1,10 @@
 """API requests through the ASGI app with real database sessions."""
-from unittest.mock import AsyncMock, patch
-
 import pytest
 from sqlalchemy import select, update
 
 import seed
 from app.models import Email
-from app.services.auth_service import create_jwt
+from app.services.auth_service import create_jwt, encrypt_token
 
 
 @pytest.mark.asyncio
@@ -38,8 +36,8 @@ async def test_template_lifecycle(client):
 
 
 @pytest.mark.asyncio
-async def test_create_send_track_and_delete_a_campaign(client, session, user):
-    user.gmail_refresh_token = "encrypted"
+async def test_create_send_track_and_delete_a_campaign(client, session, user, outbox):
+    user.gmail_refresh_token = encrypt_token("refresh")
     await session.commit()
 
     template = await client.post(
@@ -68,14 +66,9 @@ async def test_create_send_track_and_delete_a_campaign(client, session, user):
     preview = await client.get(f"/campaigns/{campaign_id}/preview")
     assert preview.json()["subject_rendered"] == "Hi Ada"
 
-    gmail = AsyncMock()
-    gmail.send_email.return_value = True
-    with patch("app.routers.campaigns.GmailService") as gmail_class, patch(
-        "app.routers.campaigns.decrypt_token", return_value="refresh-token"
-    ):
-        gmail_class.from_refresh_token.return_value = gmail
-        sent = await client.post(f"/campaigns/{campaign_id}/send", params={"delay_seconds": 0})
-    assert sent.json() == {"campaign_id": campaign_id, "sent": 1, "failed": 0}
+    sent = await client.post(f"/campaigns/{campaign_id}/send")
+    assert sent.json() == {"campaign_id": campaign_id, "queued": 1, "skipped": 0}
+    await outbox.send_batch(user.id)
 
     progress = (await client.get(f"/campaigns/{campaign_id}/send-progress")).json()
     assert (progress["status"], progress["sent"]) == ("COMPLETED", 1)

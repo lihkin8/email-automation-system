@@ -592,6 +592,7 @@ class CampaignRepository:
         follow_up_template_id: int | None,
         follow_up_days: int,
         status: str,
+        auto_follow_up: bool = False,
     ) -> Campaign:
         campaign = Campaign(
             user_id=user_id,
@@ -601,6 +602,7 @@ class CampaignRepository:
             follow_up_template_id=follow_up_template_id,
             follow_up_days=follow_up_days,
             status=status,
+            auto_follow_up=auto_follow_up,
         )
         self.session.add(campaign)
         await self.session.commit()
