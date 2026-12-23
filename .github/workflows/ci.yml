@@ -84,6 +84,54 @@ jobs:
       - run: npm run test:run
       - run: npm run build
 
+  container:
+    name: Container build and smoke test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Throwaway database that exists only for this job.
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t email-automation .
+      - name: Write dummy settings
+        run: |
+          {
+            echo "DATABASE_URL=postgresql://postgres@127.0.0.1:5432/app"
+            echo "BASE_URL=http://127.0.0.1:8080"
+            echo "STORAGE_BACKEND=local"
+            echo "GOOGLE_CLIENT_ID=ci"
+            echo "GOOGLE_CLIENT_SECRET=ci"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+            echo "FERNET_KEY=$(openssl rand -base64 32 | tr '+/' '-_')"
+          } > "$RUNNER_TEMP/app.env"
+      - name: Apply the migrations with the image
+        run: docker run --rm --network host --env-file "$RUNNER_TEMP/app.env" email-automation alembic upgrade head
+      - name: Start the app
+        run: docker run -d --name app --network host --env-file "$RUNNER_TEMP/app.env" email-automation
+      - run: .github/scripts/smoke.sh http://127.0.0.1:8080
+      - name: Check the user, the files and a clean stop
+        run: |
+          test "$(docker exec app id -u)" != 0
+          test -z "$(docker exec app find /srv -name '.env*')"
+          docker stop --time 30 app
+          # It shut down by itself: 137 would mean it had to be killed.
+          docker logs app 2>&1 | grep -q "Application shutdown complete"
+          test "$(docker inspect --format '{{.State.ExitCode}}' app)" != 137
+      - name: Show the app's log
+        if: failure()
+        run: docker logs app
+
   tracker:
     name: Tracker lint and tests
     runs-on: ubuntu-latest
