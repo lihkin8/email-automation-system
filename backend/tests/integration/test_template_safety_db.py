@@ -46,7 +46,7 @@ async def test_send_with_a_broken_template_queues_nothing(client, session, user,
     )
     spring = await seed.campaign(session, user.id, intro.id, contacts.id)
 
-    response = await client.post(f"/campaigns/{spring.id}/send")
+    response = await client.post(f"/api/campaigns/{spring.id}/send")
 
     assert response.status_code == 400
     assert response.json()["detail"].startswith(ERROR)
@@ -63,7 +63,7 @@ async def test_follow_up_with_a_broken_template_queues_nothing(client, session, 
         session, user.id, FAILS_FOR_GRACE, ("Ada Lovelace", "Grace Hopper", "Alan Turing")
     )
 
-    response = await client.post(f"/campaigns/{spring.id}/follow-ups/run")
+    response = await client.post(f"/api/campaigns/{spring.id}/follow-ups/run")
 
     assert response.status_code == 400
     assert response.json()["detail"].startswith(ERROR)
@@ -91,7 +91,7 @@ async def test_follow_ups_of_another_users_campaign_are_not_found(client, sessio
     missing_id = (await session.execute(select(func.max(Campaign.id)))).scalar_one() + 1
 
     for campaign_id in (theirs.id, without_follow_up.id, missing_id):
-        response = await client.post(f"/campaigns/{campaign_id}/follow-ups/run")
+        response = await client.post(f"/api/campaigns/{campaign_id}/follow-ups/run")
         assert response.status_code == 404
         assert response.json() == {"detail": "Campaign not found"}
     assert jobs.triggers == []
@@ -104,7 +104,7 @@ async def test_a_contact_emailed_twice_gets_one_follow_up(client, session, user)
     spring, (recruiter,) = await _campaign_due_for_follow_up(session, user.id)
     await seed.email(session, user.id, spring.id, recruiter.id)
 
-    response = await client.post(f"/campaigns/{spring.id}/follow-ups/run")
+    response = await client.post(f"/api/campaigns/{spring.id}/follow-ups/run")
 
     assert response.json()["queued"] == 1
     assert len(await _emails(session, "FOLLOW_UP")) == 1

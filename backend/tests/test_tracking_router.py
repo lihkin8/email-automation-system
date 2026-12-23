@@ -43,6 +43,14 @@ def test_the_open_is_passed_on(record):
     assert event.opened_at.tzinfo
 
 
+@pytest.mark.parametrize("user_id", [1_000_000_000, 2**31 - 1])
+def test_every_id_the_column_holds_is_recorded(record, user_id):
+    """The same range the tracker Worker accepts."""
+    _assert_image(_get(f"/track/{user_id}/abc.gif"))
+
+    assert _event(record).user_id == user_id
+
+
 def test_a_database_error_still_returns_the_image(record, caplog):
     record.side_effect = RuntimeError("password=not-to-be-logged")
 
@@ -52,7 +60,7 @@ def test_a_database_error_still_returns_the_image(record, caplog):
     assert "not-to-be-logged" not in caplog.text
 
 
-@pytest.mark.parametrize("user_id", ["x", "0", "-1", "99999999999"])
+@pytest.mark.parametrize("user_id", ["x", "0", "-1", "2147483648", "99999999999"])
 def test_a_malformed_user_id_gets_the_image_and_records_nothing(record, user_id):
     _assert_image(_get(f"/track/{user_id}/abc.gif"))
 

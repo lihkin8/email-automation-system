@@ -167,17 +167,17 @@ async def test_opens_right_after_sending_are_kept_but_not_counted(
     assert (sent.first_opened_at is None) is automatic
 
     count = 0 if automatic else 1
-    analytics = (await client.get("/analytics")).json()["analytics"][0]
+    analytics = (await client.get("/api/analytics")).json()["analytics"][0]
     assert (analytics["is_opened"], analytics["open_count"]) == (not automatic, count)
-    company = (await client.get("/company/Acme")).json()["company_details"]
+    company = (await client.get("/api/company/Acme")).json()["company_details"]
     assert (company["total_opens"], company["opened_emails"]) == (count, count)
     assert (company["last_interaction"] is None) is automatic
-    base = f"/campaigns/{sent.campaign_id}"
+    base = f"/api/campaigns/{sent.campaign_id}"
     assert (await client.get(f"{base}/metrics")).json()["opened_main_count"] == count
     history = (await client.get(f"{base}/contacts/{sent.recruiter_id}/opens")).json()
     assert len(history[0]["opens"]) == count
     assert len((await client.get(f"{base}/unopened")).json()) == 1 - count
-    recent = (await client.get("/analytics/recent-opens")).json()["recent_opens"]
+    recent = (await client.get("/api/analytics/recent-opens")).json()["recent_opens"]
     assert len(recent) == count
 
 
@@ -256,7 +256,7 @@ async def test_unknown_and_mismatched_events_are_acknowledged(forward, session, 
 async def test_an_open_of_a_deleted_campaign_is_acknowledged(forward, client, session, user):
     sent = await one_email(session, user)
     opened = event(sent, SENT_AT + HOUR)
-    assert (await client.delete(f"/campaigns/{sent.campaign_id}")).status_code == 204
+    assert (await client.delete(f"/api/campaigns/{sent.campaign_id}")).status_code == 204
 
     assert await forward(opened) == [opened["event_id"]]
     assert await session.scalar(select(func.count(Email.id))) == 0
@@ -277,7 +277,7 @@ async def test_recent_opens_lists_the_latest_first(forward, client, session, use
         event(second, SENT_AT + 2 * HOUR),
     )
 
-    body = (await client.get("/analytics/recent-opens")).json()["recent_opens"]
+    body = (await client.get("/api/analytics/recent-opens")).json()["recent_opens"]
 
     assert [(r["contact_name"], r["company"], r["open_count"]) for r in body] == [
         ("Ada Lovelace", "Acme", 2),
@@ -285,9 +285,9 @@ async def test_recent_opens_lists_the_latest_first(forward, client, session, use
     ]
     assert datetime.datetime.fromisoformat(body[0]["last_opened_at"]) == SENT_AT + 3 * HOUR
     assert datetime.datetime.fromisoformat(body[0]["first_opened_at"]) == SENT_AT + HOUR
-    limited = await client.get("/analytics/recent-opens", params={"limit": 1})
+    limited = await client.get("/api/analytics/recent-opens", params={"limit": 1})
     assert len(limited.json()["recent_opens"]) == 1
-    too_many = await client.get("/analytics/recent-opens", params={"limit": 101})
+    too_many = await client.get("/api/analytics/recent-opens", params={"limit": 101})
     assert too_many.status_code == 422
 
 
@@ -299,7 +299,7 @@ async def test_recent_opens_shows_only_the_users_own(forward, client, session, u
     _, _, _, _, theirs = await seed.sent_campaign(session, other.id)
     await forward(event(theirs, SENT_AT + HOUR))
 
-    assert (await client.get("/analytics/recent-opens")).json() == {"recent_opens": []}
+    assert (await client.get("/api/analytics/recent-opens")).json() == {"recent_opens": []}
 
 
 @pytest.mark.asyncio

@@ -99,6 +99,54 @@ describe("apiClient", () => {
     off();
   });
 
+  test("a quick request does not cancel a slow one's cold-start notice", async () => {
+    const pending = [];
+    fetchMock.mockImplementation(() => new Promise((r) => pending.push(r)));
+    const seen = [];
+    const off = onColdStart((n) => seen.push(n));
+
+    const slow = apiClient.get("/slow");
+    await vi.advanceTimersByTimeAsync(2600);
+    const quick = apiClient.get("/quick");
+    pending[1](jsonResponse({}));
+    await quick;
+    expect(seen.at(-1)).toBe(1);
+
+    pending[0](jsonResponse({}));
+    await slow;
+    expect(seen.at(-1)).toBe(0);
+    off();
+  });
+
+  test.each([
+    ["a web page", "<!doctype html><div id=root></div>", "text/html"],
+    ["plain text", "OK", "text/plain"],
+    ["broken JSON", "{", "application/json"],
+    ["no content type", "", null],
+  ])("refuses %s in place of data", async (_name, body, type) => {
+    const headers = type ? { "content-type": type } : {};
+    fetchMock.mockResolvedValue(new Response(body || null, { headers }));
+
+    const err = await apiClient.get("/api/x").catch((e) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(200);
+    expect(err.message).toMatch(/unexpected response/i);
+  });
+
+  test("describes a proxy's HTML error page by its status", async () => {
+    fetchMock.mockResolvedValue(
+      new Response("<h1>Bad gateway</h1>", {
+        status: 502,
+        headers: { "content-type": "text/html" },
+      })
+    );
+
+    const err = await apiClient.get("/api/x").catch((e) => e);
+
+    expect(err.message).toMatch(/server hit an error/i);
+  });
+
   test("network failure surfaces an ApiError with status 0", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     const promise = apiClient.get("/x").catch((err) => err);

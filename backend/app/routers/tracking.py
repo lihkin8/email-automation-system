@@ -53,8 +53,9 @@ def _gif_response() -> Response:
     )
 
 
-# A positive integer that fits the id column.
-_USER_ID_RE = re.compile(r"[1-9][0-9]{0,8}")
+# A positive integer that fits the id column, as the tracker Worker accepts.
+_USER_ID_RE = re.compile(r"[1-9][0-9]{0,9}")
+_MAX_USER_ID = 2**31 - 1
 
 
 def _client_ip(request: Request) -> str | None:
@@ -76,7 +77,7 @@ async def track_open_gif(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ):
-    if _USER_ID_RE.fullmatch(user_id):
+    if _USER_ID_RE.fullmatch(user_id) and int(user_id) <= _MAX_USER_ID:
         try:
             await record_open(
                 session,

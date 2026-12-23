@@ -78,7 +78,7 @@ async def test_opens_just_after_sending_are_marked_automatic(
 @pytest.mark.asyncio
 async def test_cutoff_days_counts_real_time(server_time_zone, client, session, user):
     _, _, _, spring, sent = await seed.sent_campaign(session, user.id)
-    url = f"/campaigns/{spring.id}/unopened"
+    url = f"/api/campaigns/{spring.id}/unopened"
 
     for hours, expected in ((73, 1), (71, 0)):
         sent.created_at = utcnow() - datetime.timedelta(hours=hours)
@@ -109,10 +109,10 @@ async def test_api_datetimes_carry_an_offset(server_time_zone, client, session, 
     _, contacts, _, spring, _ = await seed.sent_campaign(session, user.id, opens=1)
 
     values = [
-        (await client.get(f"/campaigns/{spring.id}")).json()["created_at"],
-        (await client.get("/templates")).json()[0]["created_at"],
-        (await client.get(f"/contacts/lists/{contacts.id}")).json()["created_at"],
-        (await client.get("/analytics")).json()["analytics"][0]["sent_date"],
+        (await client.get(f"/api/campaigns/{spring.id}")).json()["created_at"],
+        (await client.get("/api/templates")).json()[0]["created_at"],
+        (await client.get(f"/api/contacts/lists/{contacts.id}")).json()["created_at"],
+        (await client.get("/api/analytics")).json()["analytics"][0]["sent_date"],
     ]
 
     for value in values:

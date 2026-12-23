@@ -28,7 +28,7 @@ def _override_session(execute_return=None):
 
 def test_companies_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    assert client.get("/companies").status_code == 401
+    assert client.get("/api/companies").status_code == 401
 
 
 def test_companies_returns_list():
@@ -37,7 +37,7 @@ def test_companies_returns_list():
 
     app.dependency_overrides[get_current_user] = _override_auth()
     app.dependency_overrides[get_session] = _override_session(mock_result)
-    response = TestClient(app).get("/companies")
+    response = TestClient(app).get("/api/companies")
     app.dependency_overrides.clear()
 
     assert response.status_code == 200
@@ -48,7 +48,7 @@ def test_companies_returns_list():
 
 def test_analytics_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    assert client.get("/analytics").status_code == 401
+    assert client.get("/api/analytics").status_code == 401
 
 
 def test_analytics_returns_paginated_shape():
@@ -65,7 +65,7 @@ def test_analytics_returns_paginated_shape():
 
     app.dependency_overrides[get_current_user] = _override_auth()
     app.dependency_overrides[get_session] = _dep
-    response = TestClient(app).get("/analytics?page=1&page_size=20")
+    response = TestClient(app).get("/api/analytics?page=1&page_size=20")
     app.dependency_overrides.clear()
 
     assert response.status_code == 200
@@ -78,7 +78,7 @@ def test_analytics_returns_paginated_shape():
 
 def test_company_analytics_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    assert client.get("/company-analytics").status_code == 401
+    assert client.get("/api/company-analytics").status_code == 401
 
 
 def test_company_analytics_returns_list():
@@ -95,7 +95,7 @@ def test_company_analytics_returns_list():
 
     app.dependency_overrides[get_current_user] = _override_auth()
     app.dependency_overrides[get_session] = _dep
-    response = TestClient(app).get("/company-analytics")
+    response = TestClient(app).get("/api/company-analytics")
     app.dependency_overrides.clear()
 
     assert response.status_code == 200
@@ -106,7 +106,7 @@ def test_company_analytics_returns_list():
 
 def test_company_details_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    assert client.get("/company/Google").status_code == 401
+    assert client.get("/api/company/Google").status_code == 401
 
 
 def test_company_details_404_when_not_found():
@@ -115,7 +115,7 @@ def test_company_details_404_when_not_found():
 
     app.dependency_overrides[get_current_user] = _override_auth()
     app.dependency_overrides[get_session] = _override_session(mock_result)
-    response = TestClient(app, raise_server_exceptions=False).get("/company/NonExistent")
+    response = TestClient(app, raise_server_exceptions=False).get("/api/company/NonExistent")
     app.dependency_overrides.clear()
 
     assert response.status_code == 404
@@ -125,7 +125,7 @@ def test_company_details_404_when_not_found():
 
 def test_company_emails_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    assert client.get("/company/Google/emails").status_code == 401
+    assert client.get("/api/company/Google/emails").status_code == 401
 
 
 def test_company_emails_returns_list():
@@ -134,7 +134,7 @@ def test_company_emails_returns_list():
 
     app.dependency_overrides[get_current_user] = _override_auth()
     app.dependency_overrides[get_session] = _override_session(mock_result)
-    response = TestClient(app).get("/company/Google/emails")
+    response = TestClient(app).get("/api/company/Google/emails")
     app.dependency_overrides.clear()
 
     assert response.status_code == 200

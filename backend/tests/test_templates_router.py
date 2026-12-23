@@ -55,7 +55,7 @@ def test_create_template_returns_201():
 
         client = TestClient(app)
         response = client.post(
-            "/templates",
+            "/api/templates",
             json={
                 "name": "My Template",
                 "type": "MAIN",
@@ -77,7 +77,7 @@ def test_create_template_returns_201():
 def test_create_template_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
     response = client.post(
-        "/templates",
+        "/api/templates",
         json={"name": "x", "type": "MAIN", "subject": "s", "body_html": "<p/>"},
     )
     assert response.status_code == 401
@@ -97,7 +97,7 @@ def test_list_templates_returns_200():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        response = client.get("/templates")
+        response = client.get("/api/templates")
 
         app.dependency_overrides.clear()
 
@@ -110,7 +110,7 @@ def test_list_templates_returns_200():
 
 def test_list_templates_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
-    response = client.get("/templates")
+    response = client.get("/api/templates")
     assert response.status_code == 401
 
 
@@ -128,7 +128,7 @@ def test_get_template_returns_200():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        response = client.get("/templates/5")
+        response = client.get("/api/templates/5")
 
         app.dependency_overrides.clear()
 
@@ -146,7 +146,7 @@ def test_get_template_returns_404_when_not_found():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app, raise_server_exceptions=False)
-        response = client.get("/templates/999")
+        response = client.get("/api/templates/999")
 
         app.dependency_overrides.clear()
 
@@ -167,7 +167,7 @@ def test_update_template_returns_200():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        response = client.put("/templates/3", json={"name": "Updated Name"})
+        response = client.put("/api/templates/3", json={"name": "Updated Name"})
 
         app.dependency_overrides.clear()
 
@@ -185,7 +185,7 @@ def test_update_template_returns_404_when_not_found():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app, raise_server_exceptions=False)
-        response = client.put("/templates/999", json={"name": "x"})
+        response = client.put("/api/templates/999", json={"name": "x"})
 
         app.dependency_overrides.clear()
 
@@ -204,7 +204,7 @@ def test_delete_template_returns_204():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        response = client.delete("/templates/1")
+        response = client.delete("/api/templates/1")
 
         app.dependency_overrides.clear()
 
@@ -221,7 +221,7 @@ def test_delete_template_returns_404_when_not_found():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app, raise_server_exceptions=False)
-        response = client.delete("/templates/999")
+        response = client.delete("/api/templates/999")
 
         app.dependency_overrides.clear()
 

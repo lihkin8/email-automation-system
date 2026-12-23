@@ -42,13 +42,13 @@ async def test_campaigns_cannot_refer_to_another_users_rows(
     body = {"name": "Spring", "template_id": intro.id, "contact_list_id": contacts.id}
 
     for value in (theirs, 999_999):
-        created = await client.post("/campaigns", json={**body, field: value})
-        updated = await client.put(f"/campaigns/{mine.id}", json={field: value})
+        created = await client.post("/api/campaigns", json={**body, field: value})
+        updated = await client.put(f"/api/campaigns/{mine.id}", json={field: value})
         assert (created.status_code, updated.status_code) == (404, 404)
 
     # Someone else's row and a missing one look the same.
-    missing = (await client.post("/campaigns", json={**body, field: 999_999})).json()
-    foreign = (await client.post("/campaigns", json={**body, field: theirs})).json()
+    missing = (await client.post("/api/campaigns", json={**body, field: 999_999})).json()
+    foreign = (await client.post("/api/campaigns", json={**body, field: theirs})).json()
     assert missing == foreign
 
 
@@ -60,7 +60,7 @@ async def test_follow_ups_of_another_users_campaign_cannot_be_run(
     other.gmail_refresh_token = "encrypted"
     await session.commit()
 
-    response = await client.post(f"/campaigns/{spring.id}/follow-ups/run")
+    response = await client.post(f"/api/campaigns/{spring.id}/follow-ups/run")
 
     assert response.status_code == 404
     assert jobs.triggers == []
@@ -86,8 +86,8 @@ async def test_invalid_campaign_values_are_rejected(client, session, user, chang
     mine = await seed.campaign(session, user.id, intro.id, contacts.id)
     body = {"name": "Spring", "template_id": intro.id, "contact_list_id": contacts.id}
 
-    created = await client.post("/campaigns", json={**body, **change})
-    updated = await client.put(f"/campaigns/{mine.id}", json=change)
+    created = await client.post("/api/campaigns", json={**body, **change})
+    updated = await client.put(f"/api/campaigns/{mine.id}", json=change)
 
     assert (created.status_code, updated.status_code) == (422, 422)
     assert await session.scalar(select(func.count(Campaign.id))) == 1
@@ -97,7 +97,7 @@ async def test_invalid_campaign_values_are_rejected(client, session, user, chang
 async def test_clients_may_pause_a_campaign(client, session, user):
     _, _, _, spring, _ = await seed.sent_campaign(session, user.id)
 
-    response = await client.put(f"/campaigns/{spring.id}", json={"status": "PAUSED"})
+    response = await client.put(f"/api/campaigns/{spring.id}", json={"status": "PAUSED"})
 
     assert (response.status_code, response.json()["status"]) == (200, "PAUSED")
 
@@ -109,7 +109,7 @@ async def test_follow_up_template_can_be_cleared(client, session, user):
     mine = await seed.campaign(
         session, user.id, intro.id, contacts.id, follow_up_template_id=intro.id
     )
-    url = f"/campaigns/{mine.id}"
+    url = f"/api/campaigns/{mine.id}"
 
     kept = await client.put(url, json={"name": "Renamed"})
     assert kept.json()["follow_up_template_id"] == intro.id
@@ -127,7 +127,7 @@ async def test_follow_up_template_can_be_cleared(client, session, user):
                {"subject": "x" * 256}, {"body_html": "a\x00b"}]
 )
 async def test_invalid_template_values_are_rejected(client, change):
-    response = await client.post("/templates", json={**TEMPLATE, **change})
+    response = await client.post("/api/templates", json={**TEMPLATE, **change})
 
     assert response.status_code == 422
 
@@ -150,7 +150,7 @@ async def test_invalid_template_values_are_rejected(client, change):
 async def test_invalid_imports_save_nothing(client, session, change):
     body = {"list_name": "Leads", "source": "TEXT_FILE", "contacts": [CONTACT], **change}
 
-    response = await client.post("/contacts", json=body)
+    response = await client.post("/api/contacts", json=body)
 
     assert response.status_code == 422
     assert await session.scalar(select(func.count(ContactList.id))) == 0
@@ -161,7 +161,7 @@ async def test_list_edits_are_validated(client, session, user):
     contacts, _ = await seed.contact_list(session, user.id)
 
     response = await client.put(
-        f"/contacts/lists/{contacts.id}",
+        f"/api/contacts/lists/{contacts.id}",
         json={"name": "Leads", "contacts": [{**CONTACT, "email": "nope"}]},
     )
 
@@ -175,7 +175,7 @@ async def test_parsed_contacts_that_cannot_be_saved_are_reported(client):
         b"jl@example.com - Jean-Luc Picard\n"
     )
 
-    response = await client.post("/contacts/upload", files={"file": ("c.txt", content)})
+    response = await client.post("/api/contacts/upload", files={"file": ("c.txt", content)})
 
     body = response.json()
     assert [c["name"] for c in body["contacts"]] == ["Ada Lovelace", "Jean-Luc Picard"]
@@ -186,7 +186,7 @@ async def test_parsed_contacts_that_cannot_be_saved_are_reported(client):
 async def test_a_file_with_too_many_contacts_is_refused(client):
     content = b"".join(b"a%d@example.com - A\n" % i for i in range(5001))
 
-    response = await client.post("/contacts/upload", files={"file": ("c.txt", content)})
+    response = await client.post("/api/contacts/upload", files={"file": ("c.txt", content)})
 
     assert response.status_code == 400
     assert "5000" in response.json()["detail"]

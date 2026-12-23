@@ -52,3 +52,5 @@ logs/
 *.swp
 *.swo
 .DS_Store
+local-storage/
+static/

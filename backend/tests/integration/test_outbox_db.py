@@ -33,7 +33,7 @@ async def spring(client, session, user):
 @pytest.fixture
 def queue(client, spring):
     async def send():
-        response = await client.post(f"/campaigns/{spring.id}/send")
+        response = await client.post(f"/api/campaigns/{spring.id}/send")
         assert response.status_code == 202, response.text
         return response.json()
 
@@ -148,7 +148,7 @@ async def test_pausing_stops_before_the_next_email(
     queue, outbox, user, gmail, client, spring, rows, campaign_row
 ):
     async def pause(to):
-        await client.put(f"/campaigns/{spring.id}", json={"status": "PAUSED"})
+        await client.put(f"/api/campaigns/{spring.id}", json={"status": "PAUSED"})
 
     gmail.during_send = pause
     await queue()
@@ -309,7 +309,7 @@ async def test_rate_limits_back_off_and_then_retry(
     assert len(gmail.attempts) == 1 and 15 <= retry_in <= 30
     waiting = await rows()
     assert {e.status for e in waiting.values()} == {"PENDING"}
-    progress = (await client.get(f"/campaigns/{spring.id}/send-progress")).json()
+    progress = (await client.get(f"/api/campaigns/{spring.id}/send-progress")).json()
     assert "rate limit" in progress["reason"]
     assert await outbox.send_batch(user.id) == pytest.approx(retry_in)
     assert len(gmail.attempts) == 1
@@ -446,7 +446,7 @@ async def test_a_revoked_grant_pauses_instead_of_failing_everyone(
 
     assert len(gmail.attempts) == 1
     assert {(e.status, e.attempts) for e in (await rows()).values()} == {("PENDING", 0)}
-    progress = (await client.get(f"/campaigns/{spring.id}/send-progress")).json()
+    progress = (await client.get(f"/api/campaigns/{spring.id}/send-progress")).json()
     assert progress["status"] == "PAUSED"
     assert "Reconnect Gmail" in progress["reason"]
 

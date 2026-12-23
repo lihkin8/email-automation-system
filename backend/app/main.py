@@ -1,5 +1,5 @@
-import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,6 +8,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.dependencies import get_jobs
+from app.frontend import DEFAULT_DIRECTORY, install_frontend
 from app.middleware import UploadLimitMiddleware
 from app.repositories import InUseError
 from app.routers import (
@@ -53,38 +54,37 @@ app.add_middleware(
     https_only=settings.base_url.startswith("https://"),
 )
 
-_extra_origins = [
-    origin.strip()
-    for origin in os.getenv("CORS_EXTRA_ORIGINS", "").split(",")
-    if origin.strip()
-]
 _allowed_origins = list(
-    filter(None, map(origin_of, [settings.frontend_url, *_extra_origins]))
+    filter(
+        None,
+        map(origin_of, [settings.frontend_url, *settings.cors_extra_origins.split(",")]),
+    )
 )
 
 app.add_middleware(UploadLimitMiddleware)
 # The API's own origin may write too, for when it serves the frontend itself.
 app.add_middleware(CSRFMiddleware, allowed_origins=[*_allowed_origins, settings.base_url])
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=_allowed_origins,
-    allow_methods=["*"],
-    allow_headers=["*"],
-    allow_credentials=True,
-)
+# Only a frontend hosted apart from the API needs CORS.
+if set(_allowed_origins) - {origin_of(settings.base_url)}:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_allowed_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        allow_credentials=True,
+    )
 app.add_middleware(SecurityHeadersMiddleware)
 
-app.include_router(auth.router)
-app.include_router(contacts.router)
-app.include_router(templates.router)
-app.include_router(campaigns.router)
-app.include_router(tracking.router)
-app.include_router(analytics.router)
-app.include_router(users.router)
-app.include_router(onboarding.router)
-app.include_router(internal.router)
-app.include_router(opens.router)
+# The JSON API. Its paths are under /api because the frontend's pages have URLs
+# such as /campaigns and /contacts.
+for module in (analytics, campaigns, contacts, onboarding, templates, users):
+    app.include_router(module.router, prefix="/api")
+
+# These stay at the root: the OAuth callback URL is registered with Google, sent
+# emails hold pixel URLs, and the tracker Worker and job runner call /internal.
+for module in (auth, tracking, internal, opens):
+    app.include_router(module.router)
 
 
 @app.exception_handler(TemplateError)
@@ -105,3 +105,10 @@ async def _in_use_error(request: Request, exc: InUseError):
 @app.get("/health")
 async def health():
     return {"status": "ok"}
+
+
+install_frontend(
+    app,
+    Path(settings.static_dir) if settings.static_dir else DEFAULT_DIRECTORY,
+    https=settings.base_url.startswith("https://"),
+)

@@ -2,7 +2,8 @@
 // Replaces axios. Lives at the top of the data layer so every request runs
 // through the same lifecycle (timing, error mapping, JSON handling, cookies).
 
-const BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+import { API_ORIGIN } from "@/lib/config";
+
 
 /** Threshold (ms) for marking a request as a likely Render cold-start. */
 const COLD_START_MS = 2500;
@@ -52,22 +53,25 @@ function defaultMessageForStatus(status, body) {
   return "Something went wrong.";
 }
 
+/** Marks a body that is not the JSON every API route answers with. */
+const NOT_JSON = Symbol("not JSON");
+
 async function parseBody(response) {
-  const contentType = response.headers.get("content-type") || "";
   if (response.status === 204) return null;
-  if (contentType.includes("application/json")) {
-    try {
-      return await response.json();
-    } catch {
-      return null;
-    }
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) return NOT_JSON;
+  try {
+    return await response.json();
+  } catch {
+    return NOT_JSON;
   }
-  if (contentType.startsWith("text/")) return await response.text();
-  return null;
 }
 
 function buildUrl(path, params) {
-  const url = new URL(`${BASE_URL}${path.startsWith("/") ? path : `/${path}`}`);
+  const url = new URL(
+    `${API_ORIGIN}${path.startsWith("/") ? path : `/${path}`}`,
+    window.location.origin
+  );
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value === undefined || value === null) continue;
@@ -80,14 +84,14 @@ function buildUrl(path, params) {
 /**
  * Core fetch wrapper.
  * @param {object} opts
- * @param {string} opts.path           Path relative to VITE_API_URL (e.g. "/templates")
+ * @param {string} opts.path           Path on the API (e.g. "/api/templates")
  * @param {string} [opts.method]       HTTP verb. Defaults to "GET".
  * @param {object} [opts.params]       Query params.
  * @param {any}    [opts.body]         JSON body (auto-stringified). Pass FormData for uploads.
  * @param {Headers|object} [opts.headers]
  * @param {AbortSignal} [opts.signal]
  * @param {(pct: number) => void} [opts.onUploadProgress]   Currently best-effort; only fires for FormData uploads via XHR fallback.
- * @returns {Promise<any>} Parsed body (JSON, text, or null for 204).
+ * @returns {Promise<any>} Parsed JSON, or null for 204.
  */
 async function request({
   path,
@@ -98,14 +102,6 @@ async function request({
   signal,
   onUploadProgress,
 } = {}) {
-  if (!BASE_URL) {
-    throw new ApiError({
-      status: 0,
-      message:
-        "VITE_API_URL is not set. Add it to .env.local and restart the dev server.",
-    });
-  }
-
   const url = buildUrl(path, params);
   const isFormData = body instanceof FormData;
   const init = {
@@ -125,7 +121,9 @@ async function request({
   }
 
   // Cold-start detector: arms a timer; clears it as soon as headers arrive.
-  let coldStartTimer = setTimeout(() => {
+  let countedAsSlow = false;
+  const coldStartTimer = setTimeout(() => {
+    countedAsSlow = true;
     coldStartActive += 1;
     notifyColdStart(coldStartActive);
   }, COLD_START_MS);
@@ -147,19 +145,28 @@ async function request({
     });
   } finally {
     clearTimeout(coldStartTimer);
-    if (coldStartActive > 0) {
+    if (countedAsSlow) {
       coldStartActive -= 1;
       notifyColdStart(coldStartActive);
     }
   }
 
-  const parsed = await parseBody(response);
+  const received = await parseBody(response);
+  const parsed = received === NOT_JSON ? null : received;
   if (!response.ok) {
     throw new ApiError({
       status: response.status,
       statusText: response.statusText,
       message: defaultMessageForStatus(response.status, parsed),
       body: parsed,
+    });
+  }
+  if (received === NOT_JSON) {
+    // Usually a web page from the wrong server, such as a wrong VITE_API_URL.
+    throw new ApiError({
+      status: response.status,
+      statusText: response.statusText,
+      message: "The server sent an unexpected response. Reload the page and try again.",
     });
   }
   return parsed;

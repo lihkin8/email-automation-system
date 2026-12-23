@@ -1,28 +1,82 @@
-# Local PostgreSQL for development and integration tests.
+# A local stack: PostgreSQL, the migrations, then the app on http://localhost:8000
+#
+#   docker compose up --build
+#
+# Resumes are stored in a volume and nothing is sent anywhere until you sign in,
+# which needs your own OAuth client: export GOOGLE_CLIENT_ID and
+# GOOGLE_CLIENT_SECRET, and register http://localhost:8000/auth/callback.
+# The session and token keys are random, made on first start.
+#
+# Only the database, for development and the integration tests:
 #
 #   docker compose up -d db
+#   Application:  DATABASE_URL=postgresql://postgres@localhost:5432/email_automation
+#   Tests:        TEST_DATABASE_URL=postgresql+asyncpg://postgres@localhost:5432/email_automation_test
 #
-# Application:  NEON_DB_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/email_automation
-# Tests:        TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/email_automation_test
-#
-# The password is a local-only default and the port is bound to this machine.
+# The database takes no password: its port is bound to this machine only.
+# DB_PORT and APP_PORT change the ports.
 services:
   db:
     image: postgres:16
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
       POSTGRES_DB: email_automation
+      POSTGRES_HOST_AUTH_METHOD: trust
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - db-data:/var/lib/postgresql/data
       - ./backend/tests/integration/create_test_db.sql:/docker-entrypoint-initdb.d/create_test_db.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d email_automation"]
+      # Over TCP: the server that runs the init scripts listens on a socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d email_automation"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  migrate:
+    build: .
+    image: email-automation:local
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: &database postgresql://postgres@db:5432/email_automation?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: email-automation:local
+    build: .
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8080"
+    environment:
+      DATABASE_URL: *database
+      BASE_URL: http://localhost:${APP_PORT:-8000}
+      STORAGE_BACKEND: local
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-configured}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-configured}
+    volumes:
+      - app-data:/srv/local-storage
+    # Makes the two keys once, keeps them in the volume, then starts the app.
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        keys=local-storage/dev-keys
+        if [ ! -f "$$keys" ]; then
+          (umask 077; python -c 'import base64, secrets
+        print("JWT_SECRET=" + secrets.token_hex(32))
+        print("FERNET_KEY=" + base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())' > "$$keys")
+        fi
+        set -a; . "./$$keys"; set +a
+        exec python -m app.serve
+    # Time to finish an email that is being sent.
+    stop_grace_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
-  pgdata:
+  db-data:
+  app-data:

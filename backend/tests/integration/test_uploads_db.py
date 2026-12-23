@@ -51,12 +51,12 @@ class FakeR2:
 @pytest.fixture
 def r2(monkeypatch):
     fake = FakeR2()
-    monkeypatch.setattr(storage, "r2_client", fake)
+    monkeypatch.setattr(storage, "s3_client", fake)
     return fake
 
 
 async def _upload(client, name, content, content_type="application/pdf"):
-    return await client.post("/users/resume", files={"file": (name, content, content_type)})
+    return await client.post("/api/users/resume", files={"file": (name, content, content_type)})
 
 
 @pytest.mark.asyncio
@@ -68,7 +68,7 @@ async def test_keys_are_generated_and_the_filename_is_still_shown(client, r2, us
     prefix, name = key.rsplit("/", 1)
     assert prefix == f"resumes/{user.id}"
     assert len(name) == 36 and name.endswith(".pdf")
-    settings = (await client.get("/users/settings")).json()
+    settings = (await client.get("/api/users/settings")).json()
     assert settings["resume_filename"] == "Ada Résumé (final).pdf"
     assert threading.get_ident() not in r2.threads
 
@@ -78,7 +78,7 @@ async def test_resumes_stored_before_filenames_were_kept(client, session, user, 
     user.resume_url = f"resumes/{user.id}/old-cv.pdf"
     await session.commit()
 
-    settings = (await client.get("/users/settings")).json()
+    settings = (await client.get("/api/users/settings")).json()
 
     assert settings["resume_filename"] == "old-cv.pdf"
 
@@ -139,7 +139,7 @@ async def test_reading_stops_at_the_limit_without_a_content_length(client, r2):
             yield b"0" * MB
 
     response = await client.post(
-        "/users/resume",
+        "/api/users/resume",
         content=endless(),
         headers={"Content-Type": "multipart/form-data; boundary=b"},
     )
@@ -157,7 +157,7 @@ async def test_the_old_resume_is_deleted_only_after_the_new_one_is_saved(client,
         with pytest.raises(RuntimeError):
             await _upload(client, "second.pdf", PDF)
     assert list(r2.objects) == [first]
-    assert (await client.get("/users/settings")).json()["resume_filename"] == "first.pdf"
+    assert (await client.get("/api/users/settings")).json()["resume_filename"] == "first.pdf"
 
     await _upload(client, "second.pdf", PDF)
     assert first not in r2.objects and len(r2.objects) == 1
@@ -169,9 +169,9 @@ async def test_a_failed_delete_does_not_fail_the_request(client, r2):
     r2.fail_delete = True
 
     assert (await _upload(client, "second.pdf", PDF)).status_code == 200
-    assert (await client.get("/users/settings")).json()["resume_filename"] == "second.pdf"
-    assert (await client.delete("/users/resume")).status_code == 204
-    assert (await client.get("/users/settings")).json()["resume_filename"] is None
+    assert (await client.get("/api/users/settings")).json()["resume_filename"] == "second.pdf"
+    assert (await client.delete("/api/users/resume")).status_code == 204
+    assert (await client.get("/api/users/settings")).json()["resume_filename"] is None
 
 
 @pytest.mark.asyncio
@@ -196,7 +196,7 @@ async def test_attachments_have_their_own_type_and_name(
         spring.status = "COMPLETED"
         await seed.email(session, user.id, spring.id, recruiter.id)
 
-    response = await client.post(f"/campaigns/{spring.id}/{path}")
+    response = await client.post(f"/api/campaigns/{spring.id}/{path}")
     await outbox.send_batch(user.id)
 
     assert response.status_code == 202
@@ -206,7 +206,7 @@ async def test_attachments_have_their_own_type_and_name(
 
 @pytest.mark.asyncio
 async def test_contact_files_must_be_utf8_text(client):
-    response = await client.post("/contacts/upload", files={"file": ("c.txt", b"Acm\xe9:\n")})
+    response = await client.post("/api/contacts/upload", files={"file": ("c.txt", b"Acm\xe9:\n")})
 
     assert response.status_code == 400
     assert "UTF-8" in response.json()["detail"]
@@ -216,7 +216,7 @@ async def test_contact_files_must_be_utf8_text(client):
 async def test_a_byte_order_mark_is_ignored(client):
     content = "Acme:\nada@example.com - Ada\n".encode("utf-8-sig")
 
-    response = await client.post("/contacts/upload", files={"file": ("c.txt", content)})
+    response = await client.post("/api/contacts/upload", files={"file": ("c.txt", content)})
 
     assert response.json()["contacts"][0]["company"] == "Acme"
 
@@ -224,6 +224,6 @@ async def test_a_byte_order_mark_is_ignored(client):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("size", [MB + 1, 3 * MB])
 async def test_large_contact_files_are_refused(client, size):
-    response = await client.post("/contacts/upload", files={"file": ("c.txt", b"\n" * size)})
+    response = await client.post("/api/contacts/upload", files={"file": ("c.txt", b"\n" * size)})
 
     assert response.status_code == 413

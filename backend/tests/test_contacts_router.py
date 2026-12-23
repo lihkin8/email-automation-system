@@ -29,7 +29,7 @@ def test_upload_returns_parsed_contacts():
     client = TestClient(app)
     content = b"Google:\nrecruiter@google.com - Jane Smith\n"
     response = client.post(
-        "/contacts/upload",
+        "/api/contacts/upload",
         files={"file": ("contacts.txt", content, "text/plain")},
     )
 
@@ -50,7 +50,7 @@ def test_upload_returns_errors_for_malformed_lines():
     client = TestClient(app)
     content = b"Google:\nbadline@google.com no separator\n"
     response = client.post(
-        "/contacts/upload",
+        "/api/contacts/upload",
         files={"file": ("contacts.txt", content, "text/plain")},
     )
 
@@ -68,7 +68,7 @@ def test_upload_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
     content = b"Google:\nrecruiter@google.com - Jane Smith\n"
     response = client.post(
-        "/contacts/upload",
+        "/api/contacts/upload",
         files={"file": ("contacts.txt", content, "text/plain")},
     )
     assert response.status_code == 401
@@ -91,7 +91,7 @@ def test_confirm_saves_contact_list():
 
         client = TestClient(app)
         response = client.post(
-            "/contacts",
+            "/api/contacts",
             json={
                 "list_name": "My List",
                 "source": "TEXT_FILE",
@@ -113,7 +113,7 @@ def test_confirm_saves_contact_list():
 def test_confirm_requires_auth():
     client = TestClient(app, raise_server_exceptions=False)
     response = client.post(
-        "/contacts",
+        "/api/contacts",
         json={"list_name": "x", "source": "TEXT_FILE", "contacts": []},
     )
     assert response.status_code == 401
@@ -135,7 +135,7 @@ def test_list_contact_lists_returns_rows():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        response = client.get("/contacts/lists")
+        response = client.get("/api/contacts/lists")
 
         app.dependency_overrides.clear()
 
@@ -184,7 +184,7 @@ def test_get_contact_list_returns_detail_with_recruiters():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        resp = client.get("/contacts/lists/7")
+        resp = client.get("/api/contacts/lists/7")
 
         app.dependency_overrides.clear()
 
@@ -207,7 +207,7 @@ def test_get_contact_list_returns_404_when_missing():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        resp = client.get("/contacts/lists/999")
+        resp = client.get("/api/contacts/lists/999")
 
         app.dependency_overrides.clear()
 
@@ -236,7 +236,7 @@ def test_update_contact_list_passes_payload_to_repo():
 
         client = TestClient(app)
         resp = client.put(
-            "/contacts/lists/7",
+            "/api/contacts/lists/7",
             json={
                 "name": "Renamed List",
                 "contacts": [
@@ -275,7 +275,7 @@ def test_update_contact_list_returns_404_when_missing():
 
         client = TestClient(app)
         resp = client.put(
-            "/contacts/lists/999",
+            "/api/contacts/lists/999",
             json={"name": "x", "contacts": []},
         )
 
@@ -296,7 +296,7 @@ def test_delete_contact_list_succeeds_when_unused():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        resp = client.delete("/contacts/lists/7")
+        resp = client.delete("/api/contacts/lists/7")
 
         app.dependency_overrides.clear()
 
@@ -315,7 +315,7 @@ def test_delete_contact_list_returns_400_when_used_by_campaign():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        resp = client.delete("/contacts/lists/7")
+        resp = client.delete("/api/contacts/lists/7")
 
         app.dependency_overrides.clear()
 
@@ -334,7 +334,7 @@ def test_delete_contact_list_returns_404_when_missing():
         app.dependency_overrides[get_session] = _override_session()
 
         client = TestClient(app)
-        resp = client.delete("/contacts/lists/999")
+        resp = client.delete("/api/contacts/lists/999")
 
         app.dependency_overrides.clear()
 
