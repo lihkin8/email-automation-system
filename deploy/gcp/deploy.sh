@@ -61,6 +61,16 @@ move_traffic() { # to revision, from revision
   gc run services update-traffic "$SERVICE" --region="$REGION" --to-revisions="$1=100" >/dev/null
 }
 
+# A tagged revision stays public at its own address, old code and all. Once a
+# deploy is settled only "previous" is kept, for --rollback.
+remove_deploy_tags() {
+  local tags
+  tags=$(traffic | awk -F, '$1 ~ /^c-/ { printf "%s%s", comma, $1; comma = "," }')
+  [ -z "$tags" ] ||
+    gc run services update-traffic "$SERVICE" --region="$REGION" --remove-tags="$tags" >/dev/null ||
+    warn "Could not remove the address of revision tags $tags. The next deploy tries again."
+}
+
 check_live() {
   curl -fsS --retry 10 --retry-delay 2 --retry-all-errors --max-time 30 -o /dev/null "$BASE_URL/health" ||
     warn "$BASE_URL/health did not answer. Look at the logs (deploy/gcp/README.md)."
@@ -186,11 +196,13 @@ already what the address serves. A 403 means public access was not granted:
   gcloud run services add-iam-policy-binding $SERVICE --region=$REGION --project=$PROJECT_ID --member=allUsers --role=roles/run.invoker
 Otherwise read the logs, fix, and run this again."
     fi
+    remove_deploy_tags
     die "The smoke test failed; traffic was not moved and ${previous:-nothing} still serves.
 Read the logs of revision $revision (deploy/gcp/README.md)."
   fi
 
   move_traffic "$revision" "$previous"
+  remove_deploy_tags
   check_live
   say ""
   say "Deployed $revision: $BASE_URL"

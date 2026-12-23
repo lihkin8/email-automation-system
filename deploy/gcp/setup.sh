@@ -113,7 +113,7 @@ service_account() { # name description
 
 # "number,state" of every version of the secret, newest first.
 secret_versions() {
-  gc secrets versions list "$SECRET_NAME" --sort-by=~createTime \
+  gc secrets versions list "$SECRET_NAME" '--sort-by=~createTime' \
     '--format=csv[no-heading](name.basename(),state)'
 }
 

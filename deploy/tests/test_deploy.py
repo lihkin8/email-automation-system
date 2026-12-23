@@ -89,7 +89,7 @@ def test_a_failed_smoke_test_leaves_traffic_alone(ready):
 
     assert result.returncode == 1
     assert "traffic was not moved" in result.stderr
-    assert _traffic_moves(ready) == []
+    assert not [a for argv in _traffic_moves(ready) for a in argv if a.startswith("--to-")]
     assert _serving(ready) == "email-automation-00001"
 
 
@@ -192,6 +192,16 @@ def test_rollback_without_an_earlier_version_says_how(ready):
     result = ready.deploy("--rollback")
 
     assert result.returncode == 1 and "revisions list" in result.stderr
+
+
+def test_only_the_previous_version_keeps_an_address_of_its_own(ready):
+    ready.deploy()
+    ready.deploy()
+    assert ready.state["service"]["tags"] == {"previous": "email-automation-00001"}
+
+    ready.deploy(STUB_SMOKE_FAILS="1")
+
+    assert ready.state["service"]["tags"] == {"previous": "email-automation-00001"}
 
 
 def test_the_migration_job_reads_the_same_secret_file(ready):

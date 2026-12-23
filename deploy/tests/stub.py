@@ -122,6 +122,9 @@ def run_commands():
         if "update-tags" in flags:
             tag, revision = flags["update-tags"].split("=")
             service["tags"][tag] = revision
+        if "remove-tags" in flags:
+            for tag in flags["remove-tags"].split(","):
+                del service["tags"][tag]
         if "to-revisions" in flags:
             service["serving"] = flags["to-revisions"].split("=")[0]
         done()
