@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, test, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 import TemplatesPage from "./TemplatesPage";
 import * as api from "@/lib/api";

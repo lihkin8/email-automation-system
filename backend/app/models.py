@@ -1,6 +1,6 @@
 # app/models.py
 import datetime
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Text, Boolean, Enum
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Index, Text, Boolean
 from sqlalchemy.orm import relationship, declarative_base
 import enum
 from sqlalchemy.dialects.postgresql import ENUM, JSONB
@@ -40,7 +40,7 @@ class EmailStatus(str, enum.Enum):
     PENDING = "PENDING"
     SENT = "SENT"
     FAILED = "FAILED"
-    
+
 class CampaignStatus(str, enum.Enum):
     DRAFT = "DRAFT"
     RUNNING = "RUNNING"
@@ -61,7 +61,8 @@ class ContactList(Base):
 class Recruiter(Base):
     __tablename__ = 'recruiters'
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
+    # Nullable in the database: rows from before 0002 have no owner.
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
     contact_list_id = Column(Integer, ForeignKey('contact_lists.id'), nullable=True)
     name = Column(String(255), nullable=False)
     email = Column(String(255), nullable=False)
@@ -73,8 +74,12 @@ class Recruiter(Base):
 
 class Email(Base):
     __tablename__ = 'emails'
+    __table_args__ = (
+        Index('idx_emails_campaign_status', 'campaign_id', 'email_type', 'status'),
+    )
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
+    # Nullable in the database: rows from before 0002 have no owner.
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
     campaign_id = Column(Integer, ForeignKey('campaigns.id', ondelete='CASCADE'), nullable=True)
     recruiter_id = Column(Integer, ForeignKey('recruiters.id'), nullable=False)
     email_type = Column(ENUM('MAIN', 'FOLLOW_UP', name='emailtype', create_type=False), nullable=False)
@@ -111,11 +116,12 @@ class Campaign(Base):
     template_id = Column(Integer, ForeignKey("templates.id"), nullable=False)
     contact_list_id = Column(Integer, ForeignKey("contact_lists.id"), nullable=False)
     follow_up_template_id = Column(Integer, ForeignKey("templates.id"), nullable=True)
-    follow_up_days = Column(Integer, default=5)
+    follow_up_days = Column(Integer, nullable=False, default=5, server_default="5")
     status = Column(
         ENUM("DRAFT", "RUNNING", "PAUSED", "COMPLETED", name="campaignstatus", create_type=False),
         nullable=False,
         default=CampaignStatus.DRAFT,
+        server_default="DRAFT",
     )
     created_at = Column(DateTime, default=get_pst_time)
 
@@ -123,7 +129,8 @@ class Campaign(Base):
 class EmailTracking(Base):
     __tablename__ = 'email_tracking'
     id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
+    # Nullable in the database: rows from before 0002 have no owner.
+    user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
     email_id = Column(Integer, ForeignKey('emails.id', ondelete='CASCADE'), nullable=False)
     opened_at = Column(DateTime, default=get_pst_time)
     user_agent = Column(String(512))

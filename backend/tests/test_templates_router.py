@@ -1,6 +1,5 @@
 """Tests for the /templates CRUD endpoints — KAN-19."""
 import datetime
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
 

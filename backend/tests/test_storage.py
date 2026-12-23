@@ -9,21 +9,26 @@ def _make_client():
     return MagicMock()
 
 
+# Every required setting, so these tests do not depend on a developer's .env file.
+_FULL_ENV = {
+    "NEON_DB_URL": "postgresql://test",
+    "BASE_URL": "http://localhost",
+    "R2_ACCOUNT_ID": "abc123",
+    "R2_ACCESS_KEY_ID": "key123",
+    "R2_SECRET_ACCESS_KEY": "secret123",
+    "R2_BUCKET_NAME": "email-automation-resumes",
+    "GOOGLE_CLIENT_ID": "test",
+    "GOOGLE_CLIENT_SECRET": "test",
+    "JWT_SECRET": "test-jwt-secret",
+    "FERNET_KEY": "dGVzdC10ZXN0LXRlc3QtdGVzdC10ZXN0LXRlc3Q=",
+}
+
+
 def test_settings_has_r2_fields():
     """The Settings class can be instantiated with R2 config from environment variables."""
-    env = {
-        "NEON_DB_URL": "postgresql://test",
-        "GMAIL_CREDENTIALS_PATH": "/tmp/creds.json",
-        "TRACKING_PIXEL_BASE_URL": "http://localhost",
-        "BASE_URL": "http://localhost",
-        "R2_ACCOUNT_ID": "abc123",
-        "R2_ACCESS_KEY_ID": "key123",
-        "R2_SECRET_ACCESS_KEY": "secret123",
-        "R2_BUCKET_NAME": "email-automation-resumes",
-    }
-    with patch.dict(os.environ, env, clear=True):
+    with patch.dict(os.environ, _FULL_ENV, clear=True):
         from app.config import Settings
-        s = Settings()
+        s = Settings(_env_file=None)
         assert s.r2_account_id == "abc123"
         assert s.r2_access_key_id == "key123"
         assert s.r2_secret_access_key == "secret123"
@@ -32,17 +37,7 @@ def test_settings_has_r2_fields():
 
 def test_r2_client_is_configured():
     """storage.py exports a boto3 S3 client pointed at R2."""
-    env = {
-        "NEON_DB_URL": "postgresql://test",
-        "GMAIL_CREDENTIALS_PATH": "/tmp/creds.json",
-        "TRACKING_PIXEL_BASE_URL": "http://localhost",
-        "BASE_URL": "http://localhost",
-        "R2_ACCOUNT_ID": "abc123",
-        "R2_ACCESS_KEY_ID": "key123",
-        "R2_SECRET_ACCESS_KEY": "secret123",
-        "R2_BUCKET_NAME": "email-automation-resumes",
-    }
-    with patch.dict(os.environ, env, clear=True):
+    with patch.dict(os.environ, _FULL_ENV, clear=True):
         import importlib
         import app.config as config_module
         importlib.reload(config_module)

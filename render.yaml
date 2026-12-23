@@ -11,10 +11,6 @@ services:
     envVars:
       - key: NEON_DB_URL
         sync: false
-      - key: GMAIL_CREDENTIALS_PATH
-        sync: false
-      - key: TRACKING_PIXEL_BASE_URL
-        sync: false
       - key: BASE_URL
         sync: false
       - key: R2_ACCOUNT_ID

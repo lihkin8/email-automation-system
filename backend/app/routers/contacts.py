@@ -136,12 +136,12 @@ async def list_contact_lists(
     lists = await repo.list_contact_lists(user_id)
     return [
         ContactListOut(
-            id=l.id,
-            name=l.name,
-            source=l.source,
-            created_at=(l.created_at.isoformat() if getattr(l, "created_at", None) else None),
+            id=item.id,
+            name=item.name,
+            source=item.source,
+            created_at=(item.created_at.isoformat() if getattr(item, "created_at", None) else None),
         )
-        for l in lists
+        for item in lists
     ]
 
 

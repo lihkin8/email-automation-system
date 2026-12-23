@@ -17,14 +17,11 @@ export default defineConfig(({ mode }) => {
     fileEnv.VITE_TRACKING_PIXEL_URL ??
     "";
 
-  // eslint-disable-next-line no-console
   console.log("[vite] mode =", mode);
-  // eslint-disable-next-line no-console
   console.log(
     "[vite] VITE_API_URL =",
     apiUrl ? apiUrl : "<EMPTY — bundle will hit the wrong origin>"
   );
-  // eslint-disable-next-line no-console
   console.log(
     "[vite] VITE_TRACKING_PIXEL_URL =",
     pixelUrl ? pixelUrl : "<EMPTY>"

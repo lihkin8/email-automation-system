@@ -42,9 +42,6 @@ data/sent_emails.csv
 data/*.csv
 data/*.json
 
-# Database
-alembic.ini
-
 # Logs
 *.log
 logs/

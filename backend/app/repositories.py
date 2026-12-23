@@ -72,7 +72,7 @@ class EmailRepository:
             .join(Email.recruiter)
             .where(
                 Email.user_id == user_id,
-                Email.is_opened == False,
+                Email.is_opened == False,  # noqa: E712 (SQL expression)
                 Email.status == EmailStatus.SENT,
                 Email.created_at < cutoff_date,
                 ~Email.recruiter_id.in_(
@@ -145,7 +145,7 @@ class EmailRepository:
                 Email.campaign_id == campaign_id,
                 Email.email_type == EmailType.MAIN,
                 Email.status == EmailStatus.SENT,
-                Email.is_opened == False,
+                Email.is_opened == False,  # noqa: E712 (SQL expression)
                 Email.created_at < cutoff_date,
             )
         )

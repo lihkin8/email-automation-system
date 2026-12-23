@@ -1,0 +1,28 @@
+[tool.ruff]
+target-version = "py311"
+extend-exclude = ["venv"]
+
+[tool.ruff.lint]
+# pycodestyle errors and warnings, pyflakes and bugbear. No formatting rules.
+select = ["E4", "E7", "E9", "W", "F", "B"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI declares dependencies as calls in parameter defaults.
+extend-immutable-calls = [
+    "fastapi.Cookie",
+    "fastapi.Depends",
+    "fastapi.File",
+    "fastapi.Query",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-markers"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: needs a real PostgreSQL database (set TEST_DATABASE_URL)",
+]
+
+[tool.coverage.run]
+source = ["app"]
