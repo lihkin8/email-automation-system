@@ -601,8 +601,7 @@ class CampaignRepository:
         if campaign is None:
             return None
         for key, value in fields.items():
-            if value is not None:
-                setattr(campaign, key, value)
+            setattr(campaign, key, value)
         await self.session.commit()
         await self.session.refresh(campaign)
         return campaign

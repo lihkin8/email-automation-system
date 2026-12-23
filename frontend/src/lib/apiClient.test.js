@@ -42,6 +42,14 @@ describe("apiClient", () => {
     await expect(promise).resolves.toEqual({ hello: "world" });
   });
 
+  test("names the invalid field of a 422", async () => {
+    const detail = [{ loc: ["body", "contacts", 1, "email"], msg: "bad address" }];
+    fetchMock.mockResolvedValue(jsonResponse({ detail }, { status: 422 }));
+    const promise = apiClient.post("/x", {}).catch((err) => err);
+    await vi.runAllTimersAsync();
+    expect((await promise).message).toBe("contacts 2 email: bad address");
+  });
+
   test("returns null for 204", async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     const promise = apiClient.delete("/x");

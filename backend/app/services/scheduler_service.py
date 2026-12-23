@@ -39,8 +39,12 @@ async def run_follow_ups_for_campaign(
     campaign_id: int,
     session: AsyncSession,
     delay_seconds: float = 2.0,
+    user_id: int | None = None,
 ) -> dict:
     """Run follow-ups for one campaign.
+
+    Requests pass ``user_id`` so that users can only run their own campaigns;
+    the scheduler passes none.
 
     Returns a summary dict with keys:
         campaign_id  — the campaign ID passed in
@@ -65,7 +69,7 @@ async def run_follow_ups_for_campaign(
         # has no authenticated user context.
         campaign = await campaign_repo.get_by_id_system(campaign_id)
 
-        if campaign is None:
+        if campaign is None or (user_id is not None and campaign.user_id != user_id):
             base["skipped"] = "campaign not found"
             return base
 

@@ -39,12 +39,16 @@ class CampaignStatus(str, enum.Enum):
     PAUSED = "PAUSED"
     COMPLETED = "COMPLETED"
 
+class ContactSource(str, enum.Enum):
+    TEXT_FILE = "TEXT_FILE"
+    APOLLO = "APOLLO"
+
 class ContactList(Base):
     __tablename__ = 'contact_lists'
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
     name = Column(String(255), nullable=False)
-    source = Column(String(50), nullable=False)  # 'TEXT_FILE' | 'APOLLO'
+    source = Column(String(50), nullable=False)  # a ContactSource value
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
     recruiters = relationship("Recruiter", back_populates="contact_list")

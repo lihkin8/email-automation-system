@@ -11,11 +11,12 @@ DELETE /templates/{id}      — delete a template (204 / 404)
 """
 import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import get_current_user_id
+from app.models import TemplateType
 from app.repositories import TemplateRepository
 from app.services.template_render import (
     MAX_BODY_LENGTH,
@@ -23,6 +24,7 @@ from app.services.template_render import (
     TemplateError,
     validate_template,
 )
+from app.validation import Name
 
 router = APIRouter(prefix="/templates", tags=["templates"])
 
@@ -30,19 +32,23 @@ router = APIRouter(prefix="/templates", tags=["templates"])
 # ── Pydantic schemas ──────────────────────────────────────────────────────────
 
 class TemplateCreate(BaseModel):
-    name: str
-    type: str  # 'MAIN' | 'FOLLOW_UP'
+    model_config = ConfigDict(use_enum_values=True)
+
+    name: Name
+    type: TemplateType
     subject: str
     body_html: str
-    variables: dict | None = None
+    variables: dict | None = Field(None, max_length=100)
 
 
 class TemplateUpdate(BaseModel):
-    name: str | None = None
-    type: str | None = None
+    model_config = ConfigDict(use_enum_values=True)
+
+    name: Name | None = None
+    type: TemplateType | None = None
     subject: str | None = None
     body_html: str | None = None
-    variables: dict | None = None
+    variables: dict | None = Field(None, max_length=100)
 
 
 class TemplateOut(BaseModel):

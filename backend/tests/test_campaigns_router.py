@@ -2,11 +2,20 @@
 import datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.dependencies import get_current_user_id
 from app.database import get_session
+
+
+@pytest.fixture(autouse=True)
+def _references_exist():
+    """These tests are about routing; ownership is covered against a database."""
+    with patch("app.routers.campaigns._check_references", new=AsyncMock()):
+        yield
 
 
 def _override_auth(user_id: int = 1):

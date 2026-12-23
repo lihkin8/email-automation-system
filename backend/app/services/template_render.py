@@ -80,6 +80,8 @@ def validate_template(source: str, *, max_length: int | None = MAX_BODY_LENGTH) 
     """Raise TemplateError if ``source`` is too long, malformed or not allowed."""
     if max_length is not None and len(source) > max_length:
         raise TemplateError(f"Template is longer than {max_length} characters")
+    if "\x00" in source:  # PostgreSQL cannot store it.
+        raise TemplateError("Template contains a NUL character")
     try:
         _check_node(_text_env.parse(source))
     except TemplateError:

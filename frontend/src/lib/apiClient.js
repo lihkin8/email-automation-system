@@ -34,6 +34,15 @@ function defaultMessageForStatus(status, body) {
   if (body && typeof body === "object" && typeof body.detail === "string") {
     return body.detail;
   }
+  // Validation errors arrive as a list; show the first one and where it is.
+  const invalid = Array.isArray(body?.detail) ? body.detail[0] : null;
+  if (invalid?.msg) {
+    const field = (invalid.loc ?? [])
+      .slice(1)
+      .map((part) => (typeof part === "number" ? part + 1 : part))
+      .join(" ");
+    return field ? `${field}: ${invalid.msg}` : invalid.msg;
+  }
   if (status === 401) return "You're signed out. Please sign in again.";
   if (status === 403) return "You don't have permission to do that.";
   if (status === 404) return "We couldn't find what you were looking for.";

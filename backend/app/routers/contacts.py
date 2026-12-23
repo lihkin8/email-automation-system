@@ -9,13 +9,15 @@ Do NOT collapse these into a single endpoint.
 See design spec: docs/superpowers/specs/2026-04-04-kan-18-15-16-contact-import-design.md
 """
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
 from app.dependencies import get_current_user_id
 from app.importers.text_file import TextFileImporter
+from app.models import ContactSource
 from app.repositories import ContactRepository, RecruiterRepository
+from app.validation import MAX_CONTACTS_PER_LIST, Company, EmailAddress, Name, RowId
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
 
@@ -46,6 +48,11 @@ async def upload_contacts(
     content = await file.read()
     importer = TextFileImporter()
     result = await importer.import_contacts(content)
+    if len(result.contacts) > MAX_CONTACTS_PER_LIST:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"A list can hold at most {MAX_CONTACTS_PER_LIST} contacts. Split the file.",
+        )
     return UploadResponse(
         contacts=[
             RecruiterOut(name=c.name, email=c.email, company=c.company)
@@ -58,15 +65,17 @@ async def upload_contacts(
 # ── Confirm (save to DB) ──────────────────────────────────────────────────────
 
 class RecruiterIn(BaseModel):
-    name: str
-    email: str
-    company: str
+    name: Name
+    email: EmailAddress
+    company: Company
 
 
 class ConfirmImportRequest(BaseModel):
-    list_name: str
-    source: str  # 'TEXT_FILE' | 'APOLLO'
-    contacts: list[RecruiterIn]
+    model_config = ConfigDict(use_enum_values=True)
+
+    list_name: Name
+    source: ContactSource
+    contacts: list[RecruiterIn] = Field(max_length=MAX_CONTACTS_PER_LIST)
 
 
 class ConfirmImportResponse(BaseModel):
@@ -96,16 +105,13 @@ class ContactListDetailOut(BaseModel):
     contacts: list[RecruiterDetail]
 
 
-class RecruiterUpdate(BaseModel):
-    id: int | None = None
-    name: str
-    email: str
-    company: str
+class RecruiterUpdate(RecruiterIn):
+    id: RowId | None = None
 
 
 class UpdateListRequest(BaseModel):
-    name: str
-    contacts: list[RecruiterUpdate]
+    name: Name
+    contacts: list[RecruiterUpdate] = Field(max_length=MAX_CONTACTS_PER_LIST)
 
 
 @router.post("", status_code=201, response_model=ConfirmImportResponse)
