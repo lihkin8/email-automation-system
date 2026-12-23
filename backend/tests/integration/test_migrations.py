@@ -1,4 +1,5 @@
 """The migration history, run against a real database."""
+import datetime
 
 _APP_TABLES = {
     "users",
@@ -109,5 +110,38 @@ def test_queue_migrations_can_be_undone_with_emails_mid_send(empty_database, ale
     labels = sql("SELECT unnest(enum_range(NULL::emailstatus))::text")
     assert [row[0] for row in labels] == ["PENDING", "SENT", "FAILED"]
 
+    alembic("upgrade", "head")
+    assert "No new upgrade operations detected" in alembic("check")
+
+
+def test_open_tracking_migration_backfills_the_first_open(empty_database, alembic, sql):
+    alembic("upgrade", "0013")
+    _legacy_rows(sql)
+    sql(
+        "UPDATE emails SET is_opened = true WHERE tracking_id = 'b'",
+        "INSERT INTO email_tracking (user_id, email_id, opened_at) VALUES"
+        " (1, 2, '2026-01-02 10:00+00'), (1, 2, '2026-01-01 09:00+00')",
+    )
+
+    alembic("upgrade", "head")
+
+    rows = sql("SELECT tracking_id, first_opened_at FROM emails ORDER BY tracking_id")
+    assert rows[0] == ("a", None)
+    assert rows[1][1] == datetime.datetime(2026, 1, 1, 9, tzinfo=datetime.UTC)
+    assert sql("SELECT DISTINCT likely_automatic, event_id FROM email_tracking") == [(False, None)]
+
+
+def test_open_tracking_downgrade_drops_automatic_opens(empty_database, alembic, sql):
+    alembic("upgrade", "head")
+    _legacy_rows(sql)
+    sql(
+        "INSERT INTO email_tracking (user_id, email_id, likely_automatic)"
+        " VALUES (1, 2, true), (1, 2, false)"
+    )
+
+    alembic("downgrade", "0013")
+
+    # The older code never stored automatic opens and would count them.
+    assert sql("SELECT count(*) FROM email_tracking") == [(1,)]
     alembic("upgrade", "head")
     assert "No new upgrade operations detected" in alembic("check")

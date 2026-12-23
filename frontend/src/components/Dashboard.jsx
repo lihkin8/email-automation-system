@@ -24,6 +24,7 @@ import {
 } from "@/lib/api";
 import CompanyAnalytics from "@/components/CompanyAnalytics";
 import EmailTable from "@/components/EmailTable";
+import RecentOpens from "@/components/RecentOpens";
 
 import {
   Alert,
@@ -253,6 +254,15 @@ export default function Dashboard() {
             loading={loadingDetail}
           />
         ))}
+      </section>
+
+      <section>
+        <SectionHeading
+          icon={Eye}
+          title="Recent opens"
+          subtitle="Who has opened your emails lately."
+        />
+        <RecentOpens />
       </section>
 
       {viewMode === "company" && companyDetails ? (

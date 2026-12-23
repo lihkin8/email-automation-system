@@ -1,0 +1,9 @@
+# Copy to .dev.vars for `wrangler dev`. Deployed values are set with
+# `wrangler secret put NAME`. Never commit real values.
+
+# Where the app is, without a trailing path.
+APP_URL=http://localhost:8000
+# The same value as the app's TRACKING_FORWARD_TOKEN.
+TRACKING_FORWARD_TOKEN=replace-me
+# Optional: keep an old host awake so pixels in already-sent emails still work.
+# LEGACY_KEEPALIVE_URL=https://old-app.example.com

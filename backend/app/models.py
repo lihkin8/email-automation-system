@@ -116,6 +116,8 @@ class Email(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow)
     sent_at = Column(DateTime(timezone=True), nullable=True)
     is_opened = Column(Boolean, default=False)
+    # The first open that was not automatic.
+    first_opened_at = Column(DateTime(timezone=True), nullable=True)
     # Queue state. body_html is set only while the email may still be sent, and
     # dedupe_key is null on rows from before the queue, which are never sent.
     body_html = Column(Text, nullable=True)
@@ -174,6 +176,7 @@ class EmailTracking(Base):
     __tablename__ = 'email_tracking'
     __table_args__ = (
         Index('idx_email_tracking_email', 'email_id'),
+        UniqueConstraint('event_id', name='uq_email_tracking_event_id'),
     )
     id = Column(Integer, primary_key=True, autoincrement=True)
     # Nullable in the database: rows from before 0002 have no owner.
@@ -182,5 +185,9 @@ class EmailTracking(Base):
     opened_at = Column(DateTime(timezone=True), default=utcnow)
     user_agent = Column(String(512))
     ip_address = Column(String(45))
+    # The tracker Worker's id for the event; null for the built-in pixel.
+    event_id = Column(String(36), nullable=True)
+    # Probably a scanner or mail server, not a person. Not counted anywhere.
+    likely_automatic = Column(Boolean, nullable=False, default=False, server_default=false())
 
     email = relationship("Email", back_populates="tracking_events")

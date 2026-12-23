@@ -1,150 +1,86 @@
-"""Tests for tracking pixel endpoints — KAN-27."""
+"""The built-in pixel: it always answers with the image."""
+from unittest.mock import AsyncMock
 
-import datetime
-from unittest.mock import AsyncMock, MagicMock, patch
-
+import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.config import settings
 from app.database import get_session
-from app.timeutils import utcnow
+from app.main import app
 
 
-def _override_session():
-    async def _dep():
-        yield AsyncMock()
-
-    return _dep
-
-
-def _make_email(id=1, user_id=1, tracking_id="t-123", sent_at=None):
-    e = MagicMock()
-    e.id = id
-    e.user_id = user_id
-    e.tracking_id = tracking_id
-    e.sent_at = sent_at
-    return e
+@pytest.fixture
+def record(monkeypatch):
+    mock = AsyncMock()
+    monkeypatch.setattr("app.routers.tracking.record_open", mock)
+    app.dependency_overrides[get_session] = lambda: None
+    yield mock
+    app.dependency_overrides.clear()
 
 
-def test_track_gif_returns_gif_bytes_and_200():
-    sent_at = utcnow() - datetime.timedelta(minutes=5)
-    mock_email = _make_email(id=10, user_id=7, tracking_id="abc", sent_at=sent_at)
-
-    with patch("app.routers.tracking.EmailRepository") as MockEmailRepo, patch(
-        "app.routers.tracking.EmailTrackingRepository"
-    ) as MockTrackingRepo:
-        email_repo = AsyncMock()
-        tracking_repo = AsyncMock()
-        MockEmailRepo.return_value = email_repo
-        MockTrackingRepo.return_value = tracking_repo
-        email_repo.get_by_tracking_id.return_value = mock_email
-
-        app.dependency_overrides[get_session] = _override_session()
-
-        client = TestClient(app)
-        resp = client.get("/track/7/abc.gif")
-
-        app.dependency_overrides.clear()
-
-    assert resp.status_code == 200
-    assert resp.headers["content-type"].startswith("image/gif")
-    assert resp.content.startswith(b"GIF89a")
+def _get(path, **headers):
+    return TestClient(app, client=("192.0.2.1", 50000)).get(path, headers=headers)
 
 
-def test_open_within_ignore_window_returns_gif_without_writing_event():
-    sent_at = utcnow()
-    mock_email = _make_email(id=10, user_id=7, tracking_id="abc", sent_at=sent_at)
-
-    with patch("app.routers.tracking.EmailRepository") as MockEmailRepo, patch(
-        "app.routers.tracking.EmailTrackingRepository"
-    ) as MockTrackingRepo:
-        email_repo = AsyncMock()
-        tracking_repo = AsyncMock()
-        MockEmailRepo.return_value = email_repo
-        MockTrackingRepo.return_value = tracking_repo
-        email_repo.get_by_tracking_id.return_value = mock_email
-
-        app.dependency_overrides[get_session] = _override_session()
-
-        client = TestClient(app)
-        resp = client.get("/track/7/abc.gif")
-
-        app.dependency_overrides.clear()
-
-    assert resp.status_code == 200
-    assert resp.content.startswith(b"GIF89a")
-    tracking_repo.add_open_event.assert_not_awaited()
-    email_repo.update_opened_status.assert_not_awaited()
+def _assert_image(response):
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/gif"
+    assert "no-store" in response.headers["cache-control"]
+    assert response.content.startswith(b"GIF89a")
 
 
-def test_gmail_proxy_useragent_filtered_for_recent_send():
-    sent_at = utcnow() - datetime.timedelta(seconds=20)
-    mock_email = _make_email(id=10, user_id=7, tracking_id="abc", sent_at=sent_at)
-    gmail_proxy_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GoogleImageProxy"
-
-    with patch("app.routers.tracking.EmailRepository") as MockEmailRepo, patch(
-        "app.routers.tracking.EmailTrackingRepository"
-    ) as MockTrackingRepo:
-        email_repo = AsyncMock()
-        tracking_repo = AsyncMock()
-        MockEmailRepo.return_value = email_repo
-        MockTrackingRepo.return_value = tracking_repo
-        email_repo.get_by_tracking_id.return_value = mock_email
-
-        app.dependency_overrides[get_session] = _override_session()
-
-        client = TestClient(app)
-        resp = client.get("/track/7/abc.gif", headers={"User-Agent": gmail_proxy_ua})
-
-        app.dependency_overrides.clear()
-
-    assert resp.status_code == 200
-    tracking_repo.add_open_event.assert_not_awaited()
-    email_repo.update_opened_status.assert_not_awaited()
+def _event(record):
+    return record.await_args.args[1]
 
 
-def test_track_gif_returns_404_when_not_found():
-    with patch("app.routers.tracking.EmailRepository") as MockEmailRepo:
-        email_repo = AsyncMock()
-        MockEmailRepo.return_value = email_repo
-        email_repo.get_by_tracking_id.return_value = None
+def test_the_open_is_passed_on(record):
+    _assert_image(_get("/track/7/abc.gif", **{"User-Agent": "Mail"}))
 
-        app.dependency_overrides[get_session] = _override_session()
-
-        client = TestClient(app, raise_server_exceptions=False)
-        resp = client.get("/track/1/nope.gif")
-
-        app.dependency_overrides.clear()
-
-    assert resp.status_code == 404
+    event = _event(record)
+    assert (event.user_id, event.tracking_id, event.user_agent) == (7, "abc", "Mail")
+    assert event.ip == "192.0.2.1"
+    assert event.event_id is None
+    assert event.opened_at.tzinfo
 
 
-def test_track_gif_returns_404_when_user_mismatch():
-    mock_email = _make_email(id=10, user_id=2, tracking_id="abc")
+def test_a_database_error_still_returns_the_image(record, caplog):
+    record.side_effect = RuntimeError("password=not-to-be-logged")
 
-    with patch("app.routers.tracking.EmailRepository") as MockEmailRepo:
-        email_repo = AsyncMock()
-        MockEmailRepo.return_value = email_repo
-        email_repo.get_by_tracking_id.return_value = mock_email
+    _assert_image(_get("/track/7/abc.gif"))
 
-        app.dependency_overrides[get_session] = _override_session()
+    assert "RuntimeError" in caplog.text
+    assert "not-to-be-logged" not in caplog.text
 
-        client = TestClient(app, raise_server_exceptions=False)
-        resp = client.get("/track/1/abc.gif")
 
-        app.dependency_overrides.clear()
+@pytest.mark.parametrize("user_id", ["x", "0", "-1", "99999999999"])
+def test_a_malformed_user_id_gets_the_image_and_records_nothing(record, user_id):
+    _assert_image(_get(f"/track/{user_id}/abc.gif"))
 
-    assert resp.status_code == 404
+    record.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "trusted, forwarded, expected",
+    [
+        (False, "198.51.100.7", "192.0.2.1"),
+        (True, "198.51.100.7", "198.51.100.7"),
+        # Only the last entry was written by the proxy; the rest is the caller's.
+        (True, "10.0.0.1, 2001:db8::7", "2001:db8::7"),
+        (True, "not an address", "192.0.2.1"),
+        (True, None, "192.0.2.1"),
+    ],
+)
+def test_the_client_address(record, monkeypatch, trusted, forwarded, expected):
+    monkeypatch.setattr(settings, "trusted_proxy", trusted)
+    headers = {"X-Forwarded-For": forwarded} if forwarded else {}
+
+    _get("/track/7/abc.gif", **headers)
+
+    assert _event(record).ip == expected
 
 
 def test_compat_pixel_returns_410_deprecated():
-    app.dependency_overrides[get_session] = _override_session()
+    response = TestClient(app).get("/track/pixel?email_id=999")
 
-    client = TestClient(app, raise_server_exceptions=False)
-    resp = client.get("/track/pixel?email_id=999")
-
-    app.dependency_overrides.clear()
-
-    assert resp.status_code == 410
-    assert resp.headers["x-deprecated"] == "use /track/{user_id}/{tracking_id}.gif"
-
+    assert response.status_code == 410
+    assert response.headers["x-deprecated"] == "use /track/{user_id}/{tracking_id}.gif"

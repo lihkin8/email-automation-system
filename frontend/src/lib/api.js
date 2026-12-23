@@ -6,6 +6,9 @@ import { ApiError, apiClient } from "@/lib/apiClient";
 export const fetchAnalytics = (page = 1, pageSize = 20) =>
   apiClient.get("/analytics", { params: { page, page_size: pageSize } });
 
+export const fetchRecentOpens = (limit = 10) =>
+  apiClient.get("/analytics/recent-opens", { params: { limit } });
+
 export const fetchUnopenedEmails = (days = 5) =>
   apiClient.get("/unopened-emails", { params: { days } });
 

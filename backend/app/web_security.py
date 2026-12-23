@@ -1,6 +1,8 @@
 """Cross-origin rules: allowed origins, the session cookie, CSRF and headers."""
+import hmac
 from urllib.parse import urlsplit
 
+from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 
 from app.config import settings
@@ -44,6 +46,15 @@ def session_cookie_options() -> dict:
         "secure": urlsplit(base).scheme == "https" or not same,
         "path": "/",
     }
+
+
+def require_shared_token(expected: str, given: str | None) -> None:
+    """For routes that machines call. Without a configured token they do not exist."""
+    if not expected:
+        raise HTTPException(status_code=404, detail="Not Found")
+    # Bytes, because compare_digest refuses text that is not ASCII.
+    if not hmac.compare_digest((given or "").encode(), expected.encode()):
+        raise HTTPException(status_code=401, detail="Invalid token")
 
 
 def session_secret() -> str:

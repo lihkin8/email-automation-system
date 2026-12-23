@@ -17,6 +17,7 @@ from app.routers import (
     contacts,
     internal,
     onboarding,
+    opens,
     templates,
     tracking,
     users,
@@ -83,6 +84,7 @@ app.include_router(analytics.router)
 app.include_router(users.router)
 app.include_router(onboarding.router)
 app.include_router(internal.router)
+app.include_router(opens.router)
 
 
 @app.exception_handler(TemplateError)

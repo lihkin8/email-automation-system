@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "open-tracker",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // APP_URL, TRACKING_FORWARD_TOKEN and LEGACY_KEEPALIVE_URL are set with
+  // `wrangler secret put`, so no host or credential is kept in this repository.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "open-tracker",
+      // Replace with the id that `wrangler d1 create open-tracker` prints.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Every 5 minutes: forward waiting opens. Every 10: keep the old host awake.
+  "triggers": { "crons": ["*/5 * * * *", "*/10 * * * *"] },
+  "observability": {
+    "enabled": true,
+    // Request logs would record each recipient's tracking URL.
+    "logs": { "invocation_logs": false }
+  }
+}

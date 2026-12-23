@@ -51,15 +51,6 @@ class EmailRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def update_opened_status(self, email_id: int, is_opened: bool = True) -> Optional[Email]:
-        result = await self.session.execute(select(Email).where(Email.id == email_id))
-        email_obj = result.scalars().first()
-        if email_obj:
-            email_obj.is_opened = is_opened
-            await self.session.commit()
-            return email_obj
-        return None
-
     async def list_for_campaign_recruiter(
         self, *, user_id: int, campaign_id: int, recruiter_id: int
     ) -> List[Email]:
@@ -71,14 +62,14 @@ class EmailRepository:
                 Email.campaign_id == campaign_id,
                 Email.recruiter_id == recruiter_id,
             )
-            .options(selectinload(Email.tracking_events))
+            .options(
+                selectinload(
+                    Email.tracking_events.and_(EmailTracking.likely_automatic.is_(False))
+                )
+            )
             .order_by(Email.created_at.desc())
         )
         return result.scalars().all()
-
-    async def get_by_tracking_id(self, tracking_id: str) -> Optional[Email]:
-        result = await self.session.execute(select(Email).where(Email.tracking_id == tracking_id))
-        return result.scalars().first()
 
     async def get_campaign_main_sent_opened_counts(self, *, user_id: int, campaign_id: int) -> tuple[int, int]:
         stmt = select(
@@ -132,29 +123,6 @@ class EmailRepository:
             stmt = stmt.where(~follow_up_exists)
         rows = (await self.session.execute(stmt)).all()
         return [(r, e) for (r, e) in rows]
-
-
-class EmailTrackingRepository:
-    def __init__(self, session: AsyncSession):
-        self.session = session
-
-    async def add_open_event(
-        self,
-        user_id: int,
-        email_id: int,
-        user_agent: str | None,
-        ip_address: str | None,
-    ) -> EmailTracking:
-        tracking = EmailTracking(
-            user_id=user_id,
-            email_id=email_id,
-            user_agent=user_agent,
-            ip_address=ip_address,
-        )
-        self.session.add(tracking)
-        await self.session.commit()
-        await self.session.refresh(tracking)
-        return tracking
 
 
 class UserRepository:

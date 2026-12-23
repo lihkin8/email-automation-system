@@ -11,13 +11,17 @@ router = APIRouter(tags=["analytics"])
 
 
 def _open_count_subq():
-    """One row per opened email, so joining it never multiplies emails."""
+    """One row per opened email, so joining it never multiplies emails.
+
+    Automatic opens are not counted.
+    """
     return (
         select(
             EmailTracking.email_id,
             func.count(EmailTracking.id).label("open_count"),
             func.max(EmailTracking.opened_at).label("last_opened_at"),
         )
+        .where(EmailTracking.likely_automatic.is_(False))
         .group_by(EmailTracking.email_id)
         .subquery()
     )
@@ -78,6 +82,34 @@ async def get_companies(
         .order_by(Recruiter.company)
     )
     return {"companies": [row[0] for row in result.fetchall()]}
+
+
+@router.get("/analytics/recent-opens")
+async def get_recent_opens(
+    limit: int = Query(20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """The user's emails that were opened, the latest open first."""
+    last_opened_at = func.max(EmailTracking.opened_at).label("last_opened_at")
+    result = await session.execute(
+        select(
+            Email.id.label("email_id"),
+            Recruiter.name.label("contact_name"),
+            Recruiter.company,
+            Email.email_type,
+            Email.first_opened_at,
+            last_opened_at,
+            func.count(EmailTracking.id).label("open_count"),
+        )
+        .join(Recruiter, Email.recruiter_id == Recruiter.id)
+        .join(EmailTracking, EmailTracking.email_id == Email.id)
+        .where(Email.user_id == current_user.id, EmailTracking.likely_automatic.is_(False))
+        .group_by(Email.id, Recruiter.id)
+        .order_by(last_opened_at.desc(), Email.id.desc())
+        .limit(limit)
+    )
+    return {"recent_opens": [dict(row) for row in result.mappings().all()]}
 
 
 @router.get("/analytics")

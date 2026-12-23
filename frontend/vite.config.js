@@ -10,22 +10,30 @@ export default defineConfig(({ mode }) => {
   // dashboard vars land here). loadEnv("", ...) returns ALL vars, then we
   // filter for VITE_*; this is more forgiving than Vite's default lookup,
   // which has bitten us on Netlify builds when process.env arrived late.
-  const fileEnv = loadEnv(mode, process.cwd(), "VITE_");
-  const apiUrl = process.env.VITE_API_URL ?? fileEnv.VITE_API_URL ?? "";
+  // Tests must not depend on a developer's env files, which may point at a
+  // live backend.
+  const testEnv = {
+    VITE_API_URL: "http://localhost:8000",
+    VITE_TRACKING_PIXEL_URL: "http://localhost:8000/track/pixel",
+  };
+  const isTest = mode === "test";
+  const fileEnv = isTest ? testEnv : loadEnv(mode, process.cwd(), "VITE_");
+  const hostEnv = isTest ? {} : process.env;
+  const apiUrl = hostEnv.VITE_API_URL ?? fileEnv.VITE_API_URL ?? "";
   const pixelUrl =
-    process.env.VITE_TRACKING_PIXEL_URL ??
-    fileEnv.VITE_TRACKING_PIXEL_URL ??
-    "";
+    hostEnv.VITE_TRACKING_PIXEL_URL ?? fileEnv.VITE_TRACKING_PIXEL_URL ?? "";
 
-  console.log("[vite] mode =", mode);
-  console.log(
-    "[vite] VITE_API_URL =",
-    apiUrl ? apiUrl : "<EMPTY — bundle will hit the wrong origin>"
-  );
-  console.log(
-    "[vite] VITE_TRACKING_PIXEL_URL =",
-    pixelUrl ? pixelUrl : "<EMPTY>"
-  );
+  if (!isTest) {
+    console.log("[vite] mode =", mode);
+    console.log(
+      "[vite] VITE_API_URL =",
+      apiUrl ? apiUrl : "<EMPTY — bundle will hit the wrong origin>"
+    );
+    console.log(
+      "[vite] VITE_TRACKING_PIXEL_URL =",
+      pixelUrl ? pixelUrl : "<EMPTY>"
+    );
+  }
 
   return {
     plugins: [react()],
@@ -54,10 +62,7 @@ export default defineConfig(({ mode }) => {
       environment: "jsdom",
       setupFiles: "./src/setupTests.js",
       css: true,
-      env: {
-        VITE_API_URL: "http://localhost:8000",
-        VITE_TRACKING_PIXEL_URL: "http://localhost:8000/track/pixel",
-      },
+      env: testEnv,
     },
   };
 });
