@@ -232,6 +232,7 @@ async def test_email_get_campaign_status_counts_returns_all_statuses():
 
     assert counts == {
         EmailStatus.PENDING: 2,
+        EmailStatus.SENDING: 0,
         EmailStatus.SENT: 3,
         EmailStatus.FAILED: 0,
     }

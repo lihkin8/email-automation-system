@@ -89,7 +89,12 @@ async def test_email_status_counts_and_sent_at(session, user):
     counts = await repo.get_campaign_status_counts(
         user_id=user.id, campaign_id=spring.id, email_type=EmailType.MAIN
     )
-    assert counts == {EmailStatus.PENDING: 1, EmailStatus.SENT: 1, EmailStatus.FAILED: 0}
+    assert counts == {
+        EmailStatus.PENDING: 1,
+        EmailStatus.SENDING: 0,
+        EmailStatus.SENT: 1,
+        EmailStatus.FAILED: 0,
+    }
 
     updated = await repo.update_status(queued.id, EmailStatus.SENT)
     assert updated.sent_at is not None
