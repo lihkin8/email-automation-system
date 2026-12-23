@@ -7,7 +7,7 @@ from datetime import timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.database import async_session
+from app.database import get_session
 from app.models import User
 from app.timeutils import utcnow
 
@@ -49,14 +49,8 @@ def decode_jwt(token: str) -> dict:
         ) from err
 
 
-async def get_db() -> AsyncSession:
-    """FastAPI dependency: yield an async DB session."""
-    async with async_session() as session:
-        yield session
-
-
 async def get_current_user(
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_session),
     session_token: Optional[str] = Cookie(default=None),
 ) -> User:
     """FastAPI dependency: resolve the current user from the session cookie."""

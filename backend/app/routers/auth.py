@@ -7,11 +7,11 @@ from authlib.integrations.base_client.errors import OAuthError
 from app.config import settings
 from app.models import User
 from app.repositories import UserRepository
+from app.database import get_session
 from app.services.auth_service import (
     create_jwt,
     encrypt_token,
     get_current_user,
-    get_db,
 )
 from app.web_security import SESSION_COOKIE, session_cookie_options
 
@@ -47,7 +47,7 @@ async def login(request: Request):
 @router.get("/callback")
 async def callback(
     request: Request,
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_session),
 ):
     """Handle Google OAuth callback: upsert user, issue JWT cookie, redirect to frontend."""
     try:

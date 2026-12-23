@@ -46,6 +46,9 @@ class ContactSource(str, enum.Enum):
 
 class ContactList(Base):
     __tablename__ = 'contact_lists'
+    __table_args__ = (
+        Index('idx_contact_lists_user', 'user_id'),
+    )
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
     name = Column(String(255), nullable=False)
@@ -57,6 +60,9 @@ class ContactList(Base):
 
 class Recruiter(Base):
     __tablename__ = 'recruiters'
+    __table_args__ = (
+        Index('idx_recruiters_user_list', 'user_id', 'contact_list_id'),
+    )
     id = Column(Integer, primary_key=True, autoincrement=True)
     # Nullable in the database: rows from before 0002 have no owner.
     user_id = Column(Integer, ForeignKey('users.id'), nullable=True)
@@ -73,6 +79,8 @@ class Email(Base):
     __tablename__ = 'emails'
     __table_args__ = (
         Index('idx_emails_campaign_status', 'campaign_id', 'email_type', 'status'),
+        Index('idx_emails_user_created', 'user_id', 'created_at'),
+        Index('idx_emails_recruiter', 'recruiter_id'),
     )
     id = Column(Integer, primary_key=True, autoincrement=True)
     # Nullable in the database: rows from before 0002 have no owner.
@@ -94,6 +102,9 @@ class Email(Base):
 
 class Template(Base):
     __tablename__ = 'templates'
+    __table_args__ = (
+        Index('idx_templates_user', 'user_id'),
+    )
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey('users.id'), nullable=False)
     name = Column(String(255), nullable=False)
@@ -106,6 +117,9 @@ class Template(Base):
 
 class Campaign(Base):
     __tablename__ = "campaigns"
+    __table_args__ = (
+        Index("idx_campaigns_user", "user_id"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
@@ -125,6 +139,9 @@ class Campaign(Base):
 
 class EmailTracking(Base):
     __tablename__ = 'email_tracking'
+    __table_args__ = (
+        Index('idx_email_tracking_email', 'email_id'),
+    )
     id = Column(Integer, primary_key=True, autoincrement=True)
     # Nullable in the database: rows from before 0002 have no owner.
     user_id = Column(Integer, ForeignKey('users.id'), nullable=True)

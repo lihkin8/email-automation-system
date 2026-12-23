@@ -3,7 +3,8 @@ from unittest.mock import AsyncMock, MagicMock
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services.auth_service import get_current_user, get_db
+from app.database import get_session
+from app.services.auth_service import get_current_user
 
 
 def _override_auth(user_id: int = 1):
@@ -35,7 +36,7 @@ def test_companies_returns_list():
     mock_result.fetchall.return_value = [("Google",), ("Meta",)]
 
     app.dependency_overrides[get_current_user] = _override_auth()
-    app.dependency_overrides[get_db] = _override_session(mock_result)
+    app.dependency_overrides[get_session] = _override_session(mock_result)
     response = TestClient(app).get("/companies")
     app.dependency_overrides.clear()
 
@@ -63,7 +64,7 @@ def test_analytics_returns_paginated_shape():
         yield mock_session
 
     app.dependency_overrides[get_current_user] = _override_auth()
-    app.dependency_overrides[get_db] = _dep
+    app.dependency_overrides[get_session] = _dep
     response = TestClient(app).get("/analytics?page=1&page_size=20")
     app.dependency_overrides.clear()
 
@@ -93,7 +94,7 @@ def test_company_analytics_returns_list():
         yield mock_session
 
     app.dependency_overrides[get_current_user] = _override_auth()
-    app.dependency_overrides[get_db] = _dep
+    app.dependency_overrides[get_session] = _dep
     response = TestClient(app).get("/company-analytics")
     app.dependency_overrides.clear()
 
@@ -113,7 +114,7 @@ def test_company_details_404_when_not_found():
     mock_result.mappings.return_value.first.return_value = {"total_emails": 0}
 
     app.dependency_overrides[get_current_user] = _override_auth()
-    app.dependency_overrides[get_db] = _override_session(mock_result)
+    app.dependency_overrides[get_session] = _override_session(mock_result)
     response = TestClient(app, raise_server_exceptions=False).get("/company/NonExistent")
     app.dependency_overrides.clear()
 
@@ -132,7 +133,7 @@ def test_company_emails_returns_list():
     mock_result.mappings.return_value.all.return_value = []
 
     app.dependency_overrides[get_current_user] = _override_auth()
-    app.dependency_overrides[get_db] = _override_session(mock_result)
+    app.dependency_overrides[get_session] = _override_session(mock_result)
     response = TestClient(app).get("/company/Google/emails")
     app.dependency_overrides.clear()
 

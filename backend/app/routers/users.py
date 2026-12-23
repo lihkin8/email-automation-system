@@ -8,7 +8,8 @@ from typing import Optional
 
 from app.models import User
 from app.repositories import UserRepository
-from app.services.auth_service import get_current_user, get_db
+from app.database import get_session
+from app.services.auth_service import get_current_user
 from app.services import storage
 from app.services.uploads import (
     EXTENSIONS,
@@ -60,7 +61,7 @@ async def get_settings(current_user: User = Depends(get_current_user)):
 async def update_settings(
     body: UpdateSettingsRequest,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_session),
 ):
     repo = UserRepository(session)
     await repo.update_settings(current_user.id, follow_up_days=body.follow_up_days)
@@ -80,7 +81,7 @@ async def _delete_quietly(key: str, user_id: int) -> None:
 async def upload_resume(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_session),
 ):
     if file.content_type not in EXTENSIONS:
         raise HTTPException(status_code=400, detail="Only PDF, DOC, and DOCX files are allowed")
@@ -107,7 +108,7 @@ async def upload_resume(
 @router.delete("/resume", status_code=204)
 async def delete_resume(
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_session),
 ):
     if not current_user.resume_url:
         raise HTTPException(status_code=404, detail="No resume on file")

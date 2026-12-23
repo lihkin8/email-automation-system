@@ -4,7 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from app.models import User, Recruiter, Email, EmailTracking, EmailType
-from app.services.auth_service import get_current_user, get_db
+from app.database import get_session
+from app.services.auth_service import get_current_user
 
 router = APIRouter(tags=["analytics"])
 
@@ -69,7 +70,7 @@ def _row_to_email_dict(row) -> dict:
 @router.get("/companies")
 async def get_companies(
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(
         select(distinct(Recruiter.company))
@@ -84,7 +85,7 @@ async def get_analytics(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_session),
 ):
     total = (await session.execute(
         select(func.count(Email.id)).where(Email.user_id == current_user.id)
@@ -120,7 +121,7 @@ async def get_analytics(
 @router.get("/company-analytics")
 async def get_company_analytics(
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(_company_aggregates(current_user.id))
     agg_rows = result.mappings().all()
@@ -151,7 +152,7 @@ async def get_company_analytics(
 async def get_company_details(
     company_name: str,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_session),
 ):
     result = await session.execute(
         _company_aggregates(current_user.id).where(Recruiter.company == company_name)
@@ -167,7 +168,7 @@ async def get_company_details(
 async def get_company_emails(
     company_name: str,
     current_user: User = Depends(get_current_user),
-    session: AsyncSession = Depends(get_db),
+    session: AsyncSession = Depends(get_session),
 ):
     ocsq = _open_count_subq()
     result = await session.execute(

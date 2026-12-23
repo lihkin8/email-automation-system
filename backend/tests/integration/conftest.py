@@ -139,10 +139,8 @@ async def anonymous_client(session_factory, monkeypatch):
 
     # Nothing may reach the engine built from NEON_DB_URL.
     monkeypatch.setattr(database, "async_session", session_factory)
-    monkeypatch.setattr(auth_service, "async_session", session_factory)
     app.dependency_overrides.clear()
     app.dependency_overrides[get_session] = _session
-    app.dependency_overrides[auth_service.get_db] = _session
 
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -155,7 +153,7 @@ async def client(anonymous_client, user):
     """The same app, signed in as ``user``."""
     user_id = user.id
 
-    async def _current_user(db=Depends(auth_service.get_db)):
+    async def _current_user(db=Depends(get_session)):
         return await db.get(User, user_id)
 
     app.dependency_overrides[auth_service.get_current_user] = _current_user

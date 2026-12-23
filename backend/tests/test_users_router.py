@@ -3,7 +3,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services.auth_service import get_current_user, get_db
+from app.database import get_session
+from app.services.auth_service import get_current_user
 
 
 def _make_user(
@@ -64,7 +65,7 @@ def test_get_settings_requires_auth():
 def test_get_settings_no_resume_not_connected():
     user = _make_user(gmail_refresh_token=None)
     app.dependency_overrides[get_current_user] = _override_auth(user)
-    app.dependency_overrides[get_db] = _override_session()
+    app.dependency_overrides[get_session] = _override_session()
     response = TestClient(app).get("/users/settings")
     app.dependency_overrides.clear()
 
@@ -81,7 +82,7 @@ def test_get_settings_no_resume_not_connected():
 def test_get_settings_gmail_connected():
     user = _make_user(gmail_refresh_token="encrypted_token")
     app.dependency_overrides[get_current_user] = _override_auth(user)
-    app.dependency_overrides[get_db] = _override_session()
+    app.dependency_overrides[get_session] = _override_session()
     response = TestClient(app).get("/users/settings")
     app.dependency_overrides.clear()
 
@@ -91,7 +92,7 @@ def test_get_settings_gmail_connected():
 def test_get_settings_with_resume_returns_presigned_url():
     user = _make_user(resume_url="resumes/1/cv.pdf")
     app.dependency_overrides[get_current_user] = _override_auth(user)
-    app.dependency_overrides[get_db] = _override_session()
+    app.dependency_overrides[get_session] = _override_session()
 
     with patch("app.routers.users.storage.get_presigned_url", return_value="https://r2.example.com/signed"):
         response = TestClient(app).get("/users/settings")
@@ -112,7 +113,7 @@ def test_patch_settings_requires_auth():
 def test_patch_settings_updates_follow_up_days():
     user = _make_user()
     app.dependency_overrides[get_current_user] = _override_auth(user)
-    app.dependency_overrides[get_db] = _override_session_with_user(user)
+    app.dependency_overrides[get_session] = _override_session_with_user(user)
     response = TestClient(app).patch("/users/settings", json={"follow_up_days": 7})
     app.dependency_overrides.clear()
 
@@ -122,7 +123,7 @@ def test_patch_settings_updates_follow_up_days():
 
 def test_patch_settings_rejects_zero():
     app.dependency_overrides[get_current_user] = _override_auth()
-    app.dependency_overrides[get_db] = _override_session()
+    app.dependency_overrides[get_session] = _override_session()
     response = TestClient(app).patch("/users/settings", json={"follow_up_days": 0})
     app.dependency_overrides.clear()
     assert response.status_code == 422
@@ -130,7 +131,7 @@ def test_patch_settings_rejects_zero():
 
 def test_patch_settings_rejects_above_30():
     app.dependency_overrides[get_current_user] = _override_auth()
-    app.dependency_overrides[get_db] = _override_session()
+    app.dependency_overrides[get_session] = _override_session()
     response = TestClient(app).patch("/users/settings", json={"follow_up_days": 31})
     app.dependency_overrides.clear()
     assert response.status_code == 422
@@ -146,7 +147,7 @@ def test_upload_resume_requires_auth():
 def test_upload_resume_rejects_invalid_content_type():
     user = _make_user()
     app.dependency_overrides[get_current_user] = _override_auth(user)
-    app.dependency_overrides[get_db] = _override_session_with_user(user)
+    app.dependency_overrides[get_session] = _override_session_with_user(user)
     response = TestClient(app, raise_server_exceptions=False).post(
         "/users/resume",
         files={"file": ("notes.txt", b"hello", "text/plain")},
@@ -158,7 +159,7 @@ def test_upload_resume_rejects_invalid_content_type():
 def test_upload_resume_success():
     user = _make_user(resume_url=None)
     app.dependency_overrides[get_current_user] = _override_auth(user)
-    app.dependency_overrides[get_db] = _override_session_with_user(user)
+    app.dependency_overrides[get_session] = _override_session_with_user(user)
 
     with patch("app.routers.users.storage.upload_resume", return_value="resumes/1/cv.pdf"), \
          patch("app.routers.users.storage.get_presigned_url", return_value="https://r2.example.com/signed"):
@@ -175,7 +176,7 @@ def test_upload_resume_success():
 def test_upload_resume_deletes_the_replaced_file():
     user = _make_user(resume_url="resumes/1/old.pdf")
     app.dependency_overrides[get_current_user] = _override_auth(user)
-    app.dependency_overrides[get_db] = _override_session_with_user(user)
+    app.dependency_overrides[get_session] = _override_session_with_user(user)
 
     with patch("app.routers.users.storage.delete_resume") as mock_delete, \
          patch("app.routers.users.storage.upload_resume", return_value="resumes/1/new.pdf"), \
@@ -199,7 +200,7 @@ def test_delete_resume_requires_auth():
 def test_delete_resume_404_when_no_resume():
     user = _make_user(resume_url=None)
     app.dependency_overrides[get_current_user] = _override_auth(user)
-    app.dependency_overrides[get_db] = _override_session()
+    app.dependency_overrides[get_session] = _override_session()
     response = TestClient(app, raise_server_exceptions=False).delete("/users/resume")
     app.dependency_overrides.clear()
     assert response.status_code == 404
@@ -208,7 +209,7 @@ def test_delete_resume_404_when_no_resume():
 def test_delete_resume_success():
     user = _make_user(resume_url="resumes/1/cv.pdf")
     app.dependency_overrides[get_current_user] = _override_auth(user)
-    app.dependency_overrides[get_db] = _override_session_with_user(user)
+    app.dependency_overrides[get_session] = _override_session_with_user(user)
 
     with patch("app.routers.users.storage.delete_resume") as mock_delete:
         response = TestClient(app).delete("/users/resume")

@@ -20,5 +20,6 @@ class Settings(BaseSettings):
     session_secret: str = ""
     frontend_url: str = "http://localhost:3000"
     tracking_ignore_window_seconds: int = 10
+    sql_echo: bool = False  # Logs every statement, including its values.
 
 settings = Settings()
