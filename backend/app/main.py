@@ -10,6 +10,12 @@ import os
 import asyncio
 from app.routers import auth, contacts, templates, campaigns, tracking, analytics, users, onboarding
 from app.services.template_render import TemplateError
+from app.web_security import (
+    CSRFMiddleware,
+    SecurityHeadersMiddleware,
+    origin_of,
+    session_secret,
+)
 from app.repositories import InUseError
 
 logger = logging.getLogger(__name__)
@@ -18,16 +24,24 @@ app = FastAPI(title="Email Automation API")
 
 # SessionMiddleware is required by Authlib to store OAuth state between
 # the /auth/login redirect and the /auth/callback response.
-app.add_middleware(SessionMiddleware, secret_key=settings.jwt_secret)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=session_secret(),
+    https_only=settings.base_url.startswith("https://"),
+)
 
 _extra_origins = [
     origin.strip()
     for origin in os.getenv("CORS_EXTRA_ORIGINS", "").split(",")
     if origin.strip()
 ]
-_allowed_origins = [settings.frontend_url, *_extra_origins]
+_allowed_origins = list(
+    filter(None, map(origin_of, [settings.frontend_url, *_extra_origins]))
+)
 
 app.add_middleware(UploadLimitMiddleware)
+# The API's own origin may write too, for when it serves the frontend itself.
+app.add_middleware(CSRFMiddleware, allowed_origins=[*_allowed_origins, settings.base_url])
 
 app.add_middleware(
     CORSMiddleware,
@@ -36,6 +50,7 @@ app.add_middleware(
     allow_headers=["*"],
     allow_credentials=True,
 )
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(auth.router)
 app.include_router(contacts.router)

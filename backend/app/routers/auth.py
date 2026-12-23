@@ -13,6 +13,7 @@ from app.services.auth_service import (
     get_current_user,
     get_db,
 )
+from app.web_security import SESSION_COOKIE, session_cookie_options
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -75,12 +76,10 @@ async def callback(
     jwt_token = create_jwt(user.id)
     redirect = RedirectResponse(url=settings.frontend_url, status_code=302)
     redirect.set_cookie(
-        key="session_token",
+        key=SESSION_COOKIE,
         value=jwt_token,
-        httponly=True,
-        secure=True,
-        samesite="none",
         max_age=7 * 24 * 3600,
+        **session_cookie_options(),
     )
     return redirect
 
@@ -103,5 +102,5 @@ async def logout():
         content='{"detail": "Logged out"}',
         media_type="application/json",
     )
-    response.delete_cookie(key="session_token")
+    response.delete_cookie(key=SESSION_COOKIE, **session_cookie_options())
     return response

@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     google_client_secret: str
     jwt_secret: str
     fernet_key: str
+    # Signs the OAuth state cookie. Empty means jwt_secret is used.
+    session_secret: str = ""
     frontend_url: str = "http://localhost:3000"
     tracking_ignore_window_seconds: int = 10
 

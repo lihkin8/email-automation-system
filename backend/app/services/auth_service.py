@@ -1,8 +1,8 @@
 from typing import Optional
 
 from cryptography.fernet import Fernet
+import jwt
 from fastapi import Cookie, Depends, HTTPException, status
-from jose import JWTError, jwt
 from datetime import timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,8 +36,13 @@ def create_jwt(user_id: int) -> str:
 def decode_jwt(token: str) -> dict:
     """Decode and verify a JWT. Raises 401 on invalid or expired token."""
     try:
-        return jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
-    except JWTError as err:
+        return jwt.decode(
+            token,
+            settings.jwt_secret,
+            algorithms=["HS256"],
+            options={"require": ["exp", "sub"]},
+        )
+    except jwt.PyJWTError as err:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired session",
