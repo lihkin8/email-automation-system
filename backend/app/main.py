@@ -9,6 +9,7 @@ import os
 import asyncio
 from app.routers import auth, contacts, templates, campaigns, tracking, analytics, users, onboarding
 from app.services.template_render import TemplateError
+from app.repositories import InUseError
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,11 @@ app.include_router(onboarding.router)
 @app.exception_handler(TemplateError)
 async def _template_error(request: Request, exc: TemplateError):
     return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(InUseError)
+async def _in_use_error(request: Request, exc: InUseError):
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 @app.on_event("startup")

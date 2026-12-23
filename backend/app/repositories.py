@@ -3,12 +3,32 @@ from typing import Optional, List
 import datetime
 import uuid
 from sqlalchemy.future import select
-from sqlalchemy import func, case, exists, delete
+from sqlalchemy import func, case, exists, delete, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 from app.models import Recruiter, Email, EmailTracking, EmailStatus, EmailType, User, ContactList, Template, Campaign
 from app.importers.base import RecruiterData
 from app.timeutils import utcnow
+
+class InUseError(Exception):
+    """A row cannot be deleted because others refer to it. The message is safe to show."""
+
+
+async def _commit_delete(session: AsyncSession, message: str) -> None:
+    """Commit a delete; a row that gained a reference meanwhile is still a conflict."""
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise InUseError(message) from exc
+
+
+_EMAILED = (
+    "Contacts that have been emailed cannot be removed, because their send and open "
+    "history refers to them. Delete those campaigns first."
+)
+
 
 class RecruiterRepository:
     def __init__(self, session: AsyncSession):
@@ -434,6 +454,10 @@ class ContactRepository:
         existing = result.scalars().all()
         existing_by_id = {r.id: r for r in existing}
 
+        # Check before changing anything, so a refused edit saves nothing.
+        kept = {c.get("id") for c in contacts}
+        await self._ensure_not_emailed([rid for rid in existing_by_id if rid not in kept])
+
         seen_ids: set[int] = set()
         for c in contacts:
             cid = c.get("id")
@@ -458,7 +482,7 @@ class ContactRepository:
             if rid not in seen_ids:
                 await self.session.delete(r)
 
-        await self.session.commit()
+        await _commit_delete(self.session, _EMAILED)
         await self.session.refresh(contact_list)
         return contact_list
 
@@ -466,15 +490,24 @@ class ContactRepository:
         contact_list = await self.get_by_id(list_id, user_id)
         if contact_list is None:
             return False
-        await self.session.execute(
-            delete(Recruiter).where(
-                Recruiter.contact_list_id == list_id,
-                Recruiter.user_id == user_id,
-            )
-        )
+        owned = (Recruiter.contact_list_id == list_id, Recruiter.user_id == user_id)
+        await self._ensure_not_emailed(select(Recruiter.id).where(*owned))
+        message = "This list is still referred to and cannot be deleted."
+        try:
+            await self.session.execute(delete(Recruiter).where(*owned))
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise InUseError(message) from exc
         await self.session.delete(contact_list)
-        await self.session.commit()
+        await _commit_delete(self.session, message)
         return True
+
+    async def _ensure_not_emailed(self, recruiter_ids) -> None:
+        emailed = await self.session.scalar(
+            select(exists().where(Email.recruiter_id.in_(recruiter_ids)))
+        )
+        if emailed:
+            raise InUseError(_EMAILED)
 
 
 class TemplateRepository:
@@ -527,8 +560,22 @@ class TemplateRepository:
         template = await self.get_by_id(template_id, user_id)
         if template is None:
             return False
+        in_use = await self.session.scalar(
+            select(func.count(Campaign.id)).where(
+                Campaign.user_id == user_id,
+                or_(
+                    Campaign.template_id == template_id,
+                    Campaign.follow_up_template_id == template_id,
+                ),
+            )
+        )
+        if in_use:
+            raise InUseError(
+                f"Cannot delete: template is used by {in_use} campaign(s). "
+                "Delete them or pick another template first."
+            )
         await self.session.delete(template)
-        await self.session.commit()
+        await _commit_delete(self.session, "This template is still in use.")
         return True
 
 
