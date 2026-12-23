@@ -14,7 +14,7 @@ greenlet==3.5.0
 
 # Google APIs
 google-auth==2.52.0
-google-api-python-client==2.196.0
+requests==2.33.1  # google-auth's transport, for Cloud Tasks tokens
 
 # Templates
 Jinja2==3.1.6
@@ -30,7 +30,7 @@ boto3==1.43.6
 # File uploads
 python-multipart==0.0.27
 
-# Auth and encryption (httpx is required by the Authlib Starlette client)
+# Auth and encryption (httpx also carries Gmail and Cloud Tasks calls)
 Authlib==1.7.2
 httpx==0.28.1
 cryptography==48.0.0

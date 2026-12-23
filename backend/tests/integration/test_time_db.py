@@ -6,8 +6,9 @@ import pytest
 from sqlalchemy import func, select
 
 import seed
-from app.models import EmailStatus, EmailTracking
-from app.repositories import EmailRepository
+from app.models import EmailTracking
+from app.services.auth_service import encrypt_token
+from app.services.outbox import Outbox
 from app.timeutils import utcnow
 
 UTC = datetime.UTC
@@ -86,13 +87,18 @@ async def test_cutoff_days_counts_real_time(server_time_zone, client, session, u
 
 
 @pytest.mark.asyncio
-async def test_sent_at_is_the_current_instant(server_time_zone, session, user):
-    _, _, _, _, sent = await seed.sent_campaign(session, user.id)
-    sent.status, sent.sent_at = EmailStatus.PENDING, None
+async def test_sent_at_is_the_current_instant(
+    server_time_zone, session, session_factory, user, gmail
+):
+    user.gmail_refresh_token = encrypt_token("refresh")
+    _, _, _, spring, sent = await seed.sent_campaign(session, user.id)
+    spring.status = "RUNNING"
+    sent.status, sent.sent_at = "PENDING", None
+    sent.dedupe_key, sent.body_html = "k", "<p>x</p>"
     await session.commit()
 
     before = utcnow()
-    await EmailRepository(session).update_status(sent.id, EmailStatus.SENT)
+    await Outbox(session_factory, gmail_for=lambda _: gmail).send_batch(user.id)
     await session.refresh(sent)
 
     assert before <= sent.sent_at <= utcnow()

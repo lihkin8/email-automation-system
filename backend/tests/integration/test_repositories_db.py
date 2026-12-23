@@ -4,7 +4,7 @@ from sqlalchemy import func, select
 
 import seed
 from app.importers.base import RecruiterData
-from app.models import Email, EmailStatus, EmailTracking, EmailType, Recruiter, User
+from app.models import Email, EmailTracking, Recruiter, User
 from app.repositories import (
     CampaignRepository,
     ContactRepository,
@@ -38,7 +38,6 @@ async def test_recruiters_are_scoped_to_their_owner(session, user):
 
     assert await repo.get_by_id(recruiter.id, user.id) is not None
     assert await repo.get_by_id(recruiter.id, other.id) is None
-    assert await repo.get_all(other.id) == []
 
 
 @pytest.mark.asyncio
@@ -56,7 +55,8 @@ async def test_contact_list_can_be_created_edited_and_deleted(session, user):
     assert count == 2
 
     recruiters = RecruiterRepository(session)
-    first = await recruiters.get_by_email("a@example.com", user.id)
+    rows = await recruiters.get_by_contact_list(contacts.id, user.id)
+    first = next(row for row in rows if row.email == "a@example.com")
     await repo.update_list(
         contacts.id,
         user.id,
@@ -74,28 +74,16 @@ async def test_contact_list_can_be_created_edited_and_deleted(session, user):
 
 
 @pytest.mark.asyncio
-async def test_email_status_counts_and_sent_at(session, user):
+async def test_sent_and_opened_counts_leave_out_unsent_emails(session, user):
     _, _, recruiter, spring, _ = await seed.sent_campaign(session, user.id, opens=1)
-    repo = EmailRepository(session)
-    queued = await repo.create_for_campaign(
-        user_id=user.id,
-        campaign_id=spring.id,
-        recruiter_id=recruiter.id,
-        subject="Again",
-        email_type=EmailType.MAIN,
-    )
-    assert queued.sent_at is None
+    await seed.email(session, user.id, spring.id, recruiter.id)
+    await seed.email(session, user.id, spring.id, recruiter.id, status="PENDING", sent_at=None)
 
-    counts = await repo.get_campaign_status_counts(
-        user_id=user.id, campaign_id=spring.id, email_type=EmailType.MAIN
-    )
-    assert counts == {EmailStatus.PENDING: 1, EmailStatus.SENT: 1, EmailStatus.FAILED: 0}
-
-    updated = await repo.update_status(queued.id, EmailStatus.SENT)
-    assert updated.sent_at is not None
-    assert await repo.get_campaign_main_sent_opened_counts(
+    counts = await EmailRepository(session).get_campaign_main_sent_opened_counts(
         user_id=user.id, campaign_id=spring.id
-    ) == (2, 1)
+    )
+
+    assert counts == (2, 1)
 
 
 @pytest.mark.asyncio

@@ -4,6 +4,7 @@ Set TEST_DATABASE_URL to a local database whose name contains "test"; it is
 wiped. Without it the tests are skipped, or fail if REQUIRE_INTEGRATION=1.
 NEON_DB_URL is never used.
 """
+import datetime
 import os
 import subprocess
 import sys
@@ -20,9 +21,11 @@ from sqlalchemy.pool import NullPool
 from app import database
 from app.database import get_session
 from app.db_url import async_url, sync_url
+from app.dependencies import get_jobs
 from app.main import app
 from app.models import Base, User
 from app.services import auth_service
+from app.services.outbox import Outbox
 from tests.db_guard import unsafe_reason
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -129,8 +132,90 @@ async def user(session) -> User:
     return row
 
 
+class FakeGmail:
+    """Records every attempt to send, and fails as scripted."""
+
+    def __init__(self):
+        self.attempts: list[tuple] = []  # (to, subject, body, attachments)
+        self.failures: list[BaseException | None] = []
+        self.during_send = None  # Awaited with the recipient while "sending".
+
+    async def send_email(self, to_email, subject, body, attachments=None):
+        self.attempts.append((to_email, subject, body, attachments))
+        if self.during_send:
+            await self.during_send(to_email)
+        failure = self.failures.pop(0) if self.failures else None
+        if failure:
+            raise failure
+
+    async def aclose(self):
+        pass
+
+    @property
+    def recipients(self):
+        return [attempt[0] for attempt in self.attempts]
+
+
+class FakeClock:
+    """Time that only moves when somebody sleeps or the test says so."""
+
+    def __init__(self):
+        self.time = datetime.datetime.now(datetime.UTC)
+        self.slept: list[float] = []
+
+    def now(self):
+        return self.time
+
+    def advance(self, **delta):
+        self.time += datetime.timedelta(**delta)
+
+    async def sleep(self, seconds):
+        self.slept.append(seconds)
+        self.advance(seconds=seconds)
+
+
+class RecordingJobs:
+    def __init__(self):
+        self.triggers: list[tuple[int, float]] = []
+        self.broken = False
+
+    async def trigger(self, user_id, delay_seconds=0):
+        if self.broken:
+            raise RuntimeError("the queue is down")
+        self.triggers.append((user_id, delay_seconds))
+        return True
+
+
+@pytest.fixture
+def gmail():
+    return FakeGmail()
+
+
+@pytest.fixture
+def clock():
+    return FakeClock()
+
+
+@pytest.fixture
+def jobs():
+    return RecordingJobs()
+
+
+@pytest.fixture
+def outbox(session_factory, gmail, clock):
+    """The real sender on the test database, with Gmail and time faked."""
+    return Outbox(
+        session_factory,
+        gmail_for=lambda refresh_token: gmail,
+        clock=clock.now,
+        sleep=clock.sleep,
+        delay_seconds=2,
+        budget_seconds=240,
+    )
+
+
 @pytest_asyncio.fixture
-async def anonymous_client(session_factory, monkeypatch):
+async def anonymous_client(session_factory, monkeypatch, jobs):
     """The ASGI app on the test database, with real cookie authentication."""
 
     async def _session():
@@ -141,6 +226,7 @@ async def anonymous_client(session_factory, monkeypatch):
     monkeypatch.setattr(database, "async_session", session_factory)
     app.dependency_overrides.clear()
     app.dependency_overrides[get_session] = _session
+    app.dependency_overrides[get_jobs] = lambda: jobs
 
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:

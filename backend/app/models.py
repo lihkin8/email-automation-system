@@ -1,5 +1,17 @@
 # app/models.py
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Index, Text, Boolean
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    text,
+)
 from sqlalchemy.orm import relationship, declarative_base
 import enum
 from sqlalchemy.dialects.postgresql import ENUM, JSONB
@@ -31,6 +43,7 @@ class TemplateType(str, enum.Enum):
 
 class EmailStatus(str, enum.Enum):
     PENDING = "PENDING"
+    SENDING = "SENDING"  # Claimed by a sender; Gmail may or may not have it yet.
     SENT = "SENT"
     FAILED = "FAILED"
 
@@ -81,6 +94,12 @@ class Email(Base):
         Index('idx_emails_campaign_status', 'campaign_id', 'email_type', 'status'),
         Index('idx_emails_user_created', 'user_id', 'created_at'),
         Index('idx_emails_recruiter', 'recruiter_id'),
+        # The send queue: only the rows still waiting or being sent.
+        Index(
+            'idx_emails_queue', 'user_id', 'id',
+            postgresql_where=text("status IN ('PENDING', 'SENDING')"),
+        ),
+        UniqueConstraint('dedupe_key', name='uq_emails_dedupe_key'),
     )
     id = Column(Integer, primary_key=True, autoincrement=True)
     # Nullable in the database: rows from before 0002 have no owner.
@@ -89,11 +108,22 @@ class Email(Base):
     recruiter_id = Column(Integer, ForeignKey('recruiters.id'), nullable=False)
     email_type = Column(ENUM('MAIN', 'FOLLOW_UP', name='emailtype', create_type=False), nullable=False)
     subject = Column(String(255), nullable=False)
-    status = Column(ENUM('PENDING', 'SENT', 'FAILED', name='emailstatus', create_type=False), nullable=False)
+    status = Column(
+        ENUM('PENDING', 'SENDING', 'SENT', 'FAILED', name='emailstatus', create_type=False),
+        nullable=False,
+    )
     tracking_id = Column(String(255), unique=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
     sent_at = Column(DateTime(timezone=True), nullable=True)
     is_opened = Column(Boolean, default=False)
+    # Queue state. body_html is set only while the email may still be sent, and
+    # dedupe_key is null on rows from before the queue, which are never sent.
+    body_html = Column(Text, nullable=True)
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    last_error = Column(Text, nullable=True)  # Safe to show to the user.
+    claimed_at = Column(DateTime(timezone=True), nullable=True)
+    next_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    dedupe_key = Column(String(64), nullable=True)
 
     # Add these relationship definitions back
     recruiter = relationship("Recruiter", back_populates="emails")
@@ -134,6 +164,9 @@ class Campaign(Base):
         default=CampaignStatus.DRAFT,
         server_default="DRAFT",
     )
+    auto_follow_up = Column(Boolean, nullable=False, default=False, server_default=false())
+    # Why sending stopped itself, for the user. Null if they paused it.
+    pause_reason = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
 

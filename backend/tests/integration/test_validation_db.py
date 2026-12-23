@@ -1,5 +1,4 @@
 """What the API accepts, and who may refer to what."""
-from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import func, select
@@ -55,23 +54,16 @@ async def test_campaigns_cannot_refer_to_another_users_rows(
 
 @pytest.mark.asyncio
 async def test_follow_ups_of_another_users_campaign_cannot_be_run(
-    client, session, stranger
+    client, session, stranger, jobs
 ):
     other, _, _, spring = await stranger()
     other.gmail_refresh_token = "encrypted"
     await session.commit()
 
-    gmail = AsyncMock()
-    with patch("app.services.scheduler_service.GmailService") as gmail_class, patch(
-        "app.services.scheduler_service.decrypt_token", return_value="t"
-    ):
-        gmail_class.from_refresh_token.return_value = gmail
-        response = await client.post(
-            f"/campaigns/{spring.id}/follow-ups/run", params={"delay_seconds": 0}
-        )
+    response = await client.post(f"/campaigns/{spring.id}/follow-ups/run")
 
     assert response.status_code == 404
-    gmail.send_email.assert_not_awaited()
+    assert jobs.triggers == []
     assert await session.scalar(select(func.count(Email.id))) == 1
 
 
@@ -127,15 +119,6 @@ async def test_follow_up_template_can_be_cleared(client, session, user):
 
     for field in ("name", "template_id", "contact_list_id", "follow_up_days", "status"):
         assert (await client.put(url, json={field: None})).status_code == 422, field
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("path", ["send", "follow-ups/run"])
-@pytest.mark.parametrize("delay", ["-1", "31", "nan", "inf"])
-async def test_send_delay_is_bounded(client, path, delay):
-    response = await client.post(f"/campaigns/1/{path}", params={"delay_seconds": delay})
-
-    assert response.status_code == 422
 
 
 @pytest.mark.asyncio

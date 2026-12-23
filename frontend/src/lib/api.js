@@ -58,14 +58,10 @@ export const getSendProgress = async (id) => {
     throw err;
   }
 };
-export const sendCampaign = (id, delaySeconds = 2.0) =>
-  apiClient.post(`/campaigns/${id}/send`, null, {
-    params: { delay_seconds: delaySeconds },
-  });
-export const runCampaignFollowUps = (id, delaySeconds = 2.0) =>
-  apiClient.post(`/campaigns/${id}/follow-ups/run`, null, {
-    params: { delay_seconds: delaySeconds },
-  });
+// Both only queue the emails; progress comes from getSendProgress.
+export const sendCampaign = (id) => apiClient.post(`/campaigns/${id}/send`, null);
+export const runCampaignFollowUps = (id) =>
+  apiClient.post(`/campaigns/${id}/follow-ups/run`, null);
 export const createCampaign = (data) => apiClient.post("/campaigns", data);
 export const updateCampaign = (id, data) =>
   apiClient.put(`/campaigns/${id}`, data);

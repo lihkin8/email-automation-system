@@ -65,3 +65,49 @@ def test_upgrade_adopts_tables_created_before_alembic(empty_database, alembic, s
     alembic("upgrade", "head")
 
     assert sql("SELECT email, user_id FROM recruiters") == [("a@example.com", None)]
+
+
+def _legacy_rows(sql):
+    """A campaign with one sent email and one left PENDING by a send that died."""
+    sql(
+        "INSERT INTO users (google_id, email, name) VALUES ('g', 'o@example.com', 'O')",
+        "INSERT INTO contact_lists (user_id, name, source) VALUES (1, 'L', 'TEXT_FILE')",
+        "INSERT INTO recruiters (user_id, contact_list_id, name, email, company)"
+        " VALUES (1, 1, 'A', 'a@example.com', 'Acme')",
+        "INSERT INTO templates (user_id, name, type, subject, body_html)"
+        " VALUES (1, 'T', 'MAIN', 's', 'b')",
+        "INSERT INTO campaigns (user_id, name, template_id, contact_list_id, status)"
+        " VALUES (1, 'C', 1, 1, 'RUNNING')",
+        "INSERT INTO emails (user_id, campaign_id, recruiter_id, email_type, subject, status,"
+        " tracking_id) VALUES (1, 1, 1, 'MAIN', 's', 'PENDING', 'a'),"
+        " (1, 1, 1, 'MAIN', 's', 'SENT', 'b')",
+    )
+
+
+def test_queue_migration_neutralises_emails_left_pending(empty_database, alembic, sql):
+    alembic("upgrade", "0011")
+    _legacy_rows(sql)
+
+    alembic("upgrade", "head")
+
+    rows = sql("SELECT tracking_id, status::text, last_error FROM emails ORDER BY tracking_id")
+    assert rows[0][:2] == ("a", "FAILED")
+    assert "unknown" in rows[0][2].lower()
+    assert rows[1] == ("b", "SENT", None)
+    assert sql("SELECT auto_follow_up FROM campaigns") == [(False,)]
+    assert sql("SELECT attempts, dedupe_key, body_html FROM emails") == [(0, None, None)] * 2
+
+
+def test_queue_migrations_can_be_undone_with_emails_mid_send(empty_database, alembic, sql):
+    alembic("upgrade", "head")
+    _legacy_rows(sql)
+    sql("UPDATE emails SET status = 'SENDING' WHERE tracking_id = 'a'")
+
+    alembic("downgrade", "0011")
+
+    assert sql("SELECT status::text FROM emails WHERE tracking_id = 'a'") == [("FAILED",)]
+    labels = sql("SELECT unnest(enum_range(NULL::emailstatus))::text")
+    assert [row[0] for row in labels] == ["PENDING", "SENT", "FAILED"]
+
+    alembic("upgrade", "head")
+    assert "No new upgrade operations detected" in alembic("check")

@@ -1,7 +1,6 @@
 # app/repositories.py
 from typing import Optional, List
 import datetime
-import uuid
 from sqlalchemy.future import select
 from sqlalchemy import func, case, exists, delete, or_
 from sqlalchemy.exc import IntegrityError
@@ -9,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 from app.models import Recruiter, Email, EmailTracking, EmailStatus, EmailType, User, ContactList, Template, Campaign
 from app.importers.base import RecruiterData
-from app.timeutils import utcnow
 
 class InUseError(Exception):
     """A row cannot be deleted because others refer to it. The message is safe to show."""
@@ -34,29 +32,11 @@ class RecruiterRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get_by_email(self, email: str, user_id: int) -> Optional[Recruiter]:
-        result = await self.session.execute(
-            select(Recruiter).where(Recruiter.email == email, Recruiter.user_id == user_id)
-        )
-        return result.scalars().first()
-
-    async def get_all(self, user_id: int) -> List[Recruiter]:
-        result = await self.session.execute(
-            select(Recruiter).where(Recruiter.user_id == user_id).order_by(Recruiter.created_at.desc())
-        )
-        return result.scalars().all()
-
     async def get_by_id(self, recruiter_id: int, user_id: int) -> Optional[Recruiter]:
         result = await self.session.execute(
             select(Recruiter).where(Recruiter.id == recruiter_id, Recruiter.user_id == user_id)
         )
         return result.scalars().first()
-
-    async def add(self, recruiter: Recruiter) -> Recruiter:
-        self.session.add(recruiter)
-        await self.session.commit()
-        await self.session.refresh(recruiter)
-        return recruiter
 
     async def get_by_contact_list(self, contact_list_id: int, user_id: int) -> List[Recruiter]:
         result = await self.session.execute(
@@ -66,44 +46,10 @@ class RecruiterRepository:
         )
         return result.scalars().all()
 
+
 class EmailRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
-
-    async def add(self, email: Email) -> Email:
-        self.session.add(email)
-        await self.session.commit()
-        await self.session.refresh(email)
-        return email
-
-    async def update_status(self, email_id: int, status: EmailStatus) -> Optional[Email]:
-        result = await self.session.execute(select(Email).where(Email.id == email_id))
-        email_obj = result.scalars().first()
-        if email_obj:
-            previous_status = email_obj.status
-            email_obj.status = status
-            if status == EmailStatus.SENT and previous_status != EmailStatus.SENT:
-                email_obj.sent_at = utcnow()
-            await self.session.commit()
-            return email_obj
-        return None
-
-    async def get_unopened_emails(self, cutoff_date: datetime.datetime, user_id: int) -> List[Email]:
-        result = await self.session.execute(
-            select(Email)
-            .join(Email.recruiter)
-            .where(
-                Email.user_id == user_id,
-                Email.is_opened == False,  # noqa: E712 (SQL expression)
-                Email.status == EmailStatus.SENT,
-                Email.created_at < cutoff_date,
-                ~Email.recruiter_id.in_(
-                    select(Email.recruiter_id)
-                    .where(Email.email_type == EmailType.FOLLOW_UP, Email.user_id == user_id)
-                )
-            )
-        )
-        return result.scalars().all()
 
     async def update_opened_status(self, email_id: int, is_opened: bool = True) -> Optional[Email]:
         result = await self.session.execute(select(Email).where(Email.id == email_id))
@@ -130,73 +76,9 @@ class EmailRepository:
         )
         return result.scalars().all()
 
-    async def get_by_id(self, email_id: int) -> Optional[Email]:
-        result = await self.session.execute(select(Email).where(Email.id == email_id))
-        return result.scalars().first()
-
     async def get_by_tracking_id(self, tracking_id: str) -> Optional[Email]:
         result = await self.session.execute(select(Email).where(Email.tracking_id == tracking_id))
         return result.scalars().first()
-
-    async def create_for_campaign(
-        self,
-        *,
-        user_id: int,
-        campaign_id: int,
-        recruiter_id: int,
-        subject: str,
-        email_type: EmailType,
-    ) -> Email:
-        email = Email(
-            user_id=user_id,
-            campaign_id=campaign_id,
-            recruiter_id=recruiter_id,
-            subject=subject,
-            email_type=email_type,
-            status=EmailStatus.PENDING,
-            tracking_id=str(uuid.uuid4()),
-        )
-        self.session.add(email)
-        await self.session.commit()
-        await self.session.refresh(email)
-        return email
-
-    async def get_unopened_main_emails_for_campaign(
-        self,
-        *,
-        campaign_id: int,
-        user_id: int,
-        cutoff_date: datetime.datetime,
-    ) -> List[Email]:
-        result = await self.session.execute(
-            select(Email)
-            .where(
-                Email.user_id == user_id,
-                Email.campaign_id == campaign_id,
-                Email.email_type == EmailType.MAIN,
-                Email.status == EmailStatus.SENT,
-                Email.is_opened == False,  # noqa: E712 (SQL expression)
-                Email.created_at < cutoff_date,
-            )
-        )
-        return result.scalars().all()
-
-    async def has_follow_up_for_recruiter_campaign(
-        self,
-        *,
-        user_id: int,
-        campaign_id: int,
-        recruiter_id: int,
-    ) -> bool:
-        result = await self.session.execute(
-            select(Email.id).where(
-                Email.user_id == user_id,
-                Email.campaign_id == campaign_id,
-                Email.recruiter_id == recruiter_id,
-                Email.email_type == EmailType.FOLLOW_UP,
-            )
-        )
-        return result.first() is not None
 
     async def get_campaign_main_sent_opened_counts(self, *, user_id: int, campaign_id: int) -> tuple[int, int]:
         stmt = select(
@@ -212,28 +94,6 @@ class EmailRepository:
         sent = int(row.sent or 0)
         opened = int(row.opened or 0)
         return sent, opened
-
-    async def get_campaign_status_counts(
-        self,
-        *,
-        user_id: int,
-        campaign_id: int,
-        email_type: EmailType,
-    ) -> dict[EmailStatus, int]:
-        stmt = (
-            select(Email.status.label("status"), func.count(Email.id).label("count"))
-            .where(
-                Email.user_id == user_id,
-                Email.campaign_id == campaign_id,
-                Email.email_type == email_type,
-            )
-            .group_by(Email.status)
-        )
-        rows = (await self.session.execute(stmt)).all()
-        counts = {status: 0 for status in EmailStatus}
-        for row in rows:
-            counts[EmailStatus(row.status)] = int(row.count or 0)
-        return counts
 
     async def list_campaign_unopened(
         self,
@@ -273,23 +133,10 @@ class EmailRepository:
         rows = (await self.session.execute(stmt)).all()
         return [(r, e) for (r, e) in rows]
 
+
 class EmailTrackingRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
-
-    async def add(self, tracking: EmailTracking) -> EmailTracking:
-        self.session.add(tracking)
-        await self.session.commit()
-        await self.session.refresh(tracking)
-        return tracking
-
-    async def get_tracking_events(self, email_id: int, user_id: int) -> List[EmailTracking]:
-        result = await self.session.execute(
-            select(EmailTracking)
-            .where(EmailTracking.email_id == email_id, EmailTracking.user_id == user_id)
-            .order_by(EmailTracking.opened_at.desc())
-        )
-        return result.scalars().all()
 
     async def add_open_event(
         self,
@@ -325,13 +172,6 @@ class UserRepository:
         """Fetch a user by their Google OAuth subject ID."""
         result = await self.session.execute(
             select(User).where(User.google_id == google_id)
-        )
-        return result.scalars().first()
-
-    async def get_by_email(self, email: str) -> Optional[User]:
-        """Fetch a user by email address."""
-        result = await self.session.execute(
-            select(User).where(User.email == email)
         )
         return result.scalars().first()
 
@@ -592,6 +432,7 @@ class CampaignRepository:
         follow_up_template_id: int | None,
         follow_up_days: int,
         status: str,
+        auto_follow_up: bool = False,
     ) -> Campaign:
         campaign = Campaign(
             user_id=user_id,
@@ -601,6 +442,7 @@ class CampaignRepository:
             follow_up_template_id=follow_up_template_id,
             follow_up_days=follow_up_days,
             status=status,
+            auto_follow_up=auto_follow_up,
         )
         self.session.add(campaign)
         await self.session.commit()
@@ -620,28 +462,6 @@ class CampaignRepository:
             select(Campaign).where(Campaign.id == campaign_id, Campaign.user_id == user_id)
         )
         return result.scalars().first()
-
-    async def get_by_id_system(self, campaign_id: int) -> Optional[Campaign]:
-        """Fetch a campaign by ID with no user_id filter.
-
-        Intended for system/scheduler use only where there is no authenticated
-        user context.  All user-facing code should use ``get_by_id`` instead.
-        """
-        result = await self.session.execute(
-            select(Campaign).where(Campaign.id == campaign_id)
-        )
-        return result.scalars().first()
-
-    async def get_ids_with_follow_up_template(self) -> List[int]:
-        """Return the IDs of all campaigns that have a follow-up template set.
-
-        Used by the scheduler to enumerate campaigns to process without
-        requiring a user_id filter.
-        """
-        result = await self.session.execute(
-            select(Campaign.id).where(Campaign.follow_up_template_id.isnot(None))
-        )
-        return [row[0] for row in result.all()]
 
     async def update(self, campaign_id: int, user_id: int, **fields) -> Optional[Campaign]:
         campaign = await self.get_by_id(campaign_id, user_id)

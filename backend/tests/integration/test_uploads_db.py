@@ -2,12 +2,13 @@
 import io
 import threading
 import zipfile
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 
 import seed
 from app.services import storage
+from app.services.auth_service import encrypt_token
 
 MB = 1024 * 1024
 PDF = b"%PDF-1.7\nbody"
@@ -180,29 +181,27 @@ async def test_a_failed_delete_does_not_fail_the_request(client, r2):
 )
 @pytest.mark.parametrize("path", ["send", "follow-ups/run"])
 async def test_attachments_have_their_own_type_and_name(
-    client, session, user, r2, path, name, content, mime_type
+    client, session, user, r2, outbox, gmail, path, name, content, mime_type
 ):
     await _upload(client, name, content, mime_type)
     user_row = await session.get(type(user), user.id, populate_existing=True)
-    user_row.gmail_refresh_token = "encrypted"
+    user_row.gmail_refresh_token = encrypt_token("refresh")
     await session.commit()
-    intro, contacts, recruiter, spring, _ = await seed.sent_campaign(session, user.id)
-    spring.follow_up_template_id = intro.id
-    await session.commit()
+    intro = await seed.template(session, user.id)
+    contacts, (recruiter,) = await seed.contact_list(session, user.id)
+    spring = await seed.campaign(
+        session, user.id, intro.id, contacts.id, follow_up_template_id=intro.id
+    )
+    if path == "follow-ups/run":
+        spring.status = "COMPLETED"
+        await seed.email(session, user.id, spring.id, recruiter.id)
 
-    gmail = AsyncMock()
-    gmail.send_email.return_value = True
-    module = "app.routers.campaigns" if path == "send" else "app.services.scheduler_service"
-    with patch(f"{module}.GmailService") as gmail_class, patch(
-        f"{module}.decrypt_token", return_value="t"
-    ):
-        gmail_class.from_refresh_token.return_value = gmail
-        response = await client.post(
-            f"/campaigns/{spring.id}/{path}", params={"delay_seconds": 0}
-        )
+    response = await client.post(f"/campaigns/{spring.id}/{path}")
+    await outbox.send_batch(user.id)
 
-    assert response.status_code == 200
-    assert gmail.send_email.await_args.kwargs["attachments"] == [(name, content, mime_type)]
+    assert response.status_code == 202
+    (attempt,) = gmail.attempts
+    assert attempt[3] == [(name, content, mime_type)]
 
 
 @pytest.mark.asyncio
