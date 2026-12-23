@@ -177,6 +177,17 @@ def test_rollback_goes_back_and_forward_again(ready):
     assert _serving(ready) == "email-automation-00002"
 
 
+def test_rollback_checks_the_apps_own_address(ready):
+    ready.deploy()
+    ready.deploy()
+    ready.forget_calls()
+
+    ready.deploy("--rollback")
+
+    (check,) = ready.calls("curl")
+    assert check["argv"][-1] == "https://email-automation-123456789012.us-west1.run.app/health"
+
+
 def test_rollback_to_a_named_revision(ready):
     for _ in range(3):
         ready.deploy()

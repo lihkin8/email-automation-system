@@ -231,12 +231,12 @@ matches a commit, or pass --allow-dirty to upload them as they are."
 fi
 require_gcloud
 make_tmp
+read_project_number
+resolve_base_url
 if [ "$ROLLBACK" = 1 ]; then
   rollback
   exit 0
 fi
-read_project_number
-resolve_base_url
 gc artifacts repositories describe "$AR_REPO" --location="$REGION" >/dev/null ||
   die "No image repository $AR_REPO yet. Run deploy/gcp/setup.sh first."
 IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$AR_REPO/app:$VERSION"
