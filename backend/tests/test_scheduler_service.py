@@ -31,6 +31,7 @@ def _make_user(gmail_refresh_token="encrypted-token", resume_url=None):
     u = MagicMock()
     u.gmail_refresh_token = gmail_refresh_token
     u.resume_url = resume_url
+    u.resume_filename = None
     return u
 
 

@@ -16,7 +16,8 @@ class User(Base):
     name = Column(String(255), nullable=False)
     avatar_url = Column(String(512))
     gmail_refresh_token = Column(Text)  # Fernet-encrypted at rest
-    resume_url = Column(String(512))
+    resume_url = Column(String(512))  # The storage key.
+    resume_filename = Column(String(255))  # As uploaded.
     follow_up_days = Column(Integer, default=3)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 

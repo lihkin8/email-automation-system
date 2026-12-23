@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
+from app.middleware import UploadLimitMiddleware
 import logging
 import os
 import asyncio
@@ -25,6 +26,8 @@ _extra_origins = [
     if origin.strip()
 ]
 _allowed_origins = [settings.frontend_url, *_extra_origins]
+
+app.add_middleware(UploadLimitMiddleware)
 
 app.add_middleware(
     CORSMiddleware,

@@ -98,9 +98,9 @@ async def run_follow_ups_for_campaign(
 
         attachments = None
         if user.resume_url:
-            content, filename = storage.download_resume(user.resume_url)
-            mime_type = "application/pdf"
-            attachments = [(filename, content, mime_type)]
+            attachments = [
+                await storage.resume_attachment(user.resume_url, user.resume_filename)
+            ]
 
         refresh_token = decrypt_token(user.gmail_refresh_token)
         gmail = GmailService.from_refresh_token(refresh_token)

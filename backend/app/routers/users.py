@@ -1,3 +1,6 @@
+import asyncio
+import logging
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,15 +10,17 @@ from app.models import User
 from app.repositories import UserRepository
 from app.services.auth_service import get_current_user, get_db
 from app.services import storage
+from app.services.uploads import (
+    EXTENSIONS,
+    MAX_RESUME_BYTES,
+    display_filename,
+    read_limited,
+    sniff_document_type,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/users", tags=["users"])
-
-_ALLOWED_TYPES = {
-    "application/pdf",
-    "application/msword",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-}
-
 
 class SettingsResponse(BaseModel):
     email: str
@@ -37,8 +42,9 @@ async def get_settings(current_user: User = Depends(get_current_user)):
     resume_filename = None
     if current_user.resume_url:
         key = current_user.resume_url
-        resume_url = storage.get_presigned_url(key)
-        resume_filename = key.split("/")[-1]
+        # Resumes uploaded before the name was stored have it at the end of the key.
+        resume_filename = current_user.resume_filename or key.split("/")[-1]
+        resume_url = storage.get_presigned_url(key, filename=resume_filename)
     return SettingsResponse(
         email=current_user.email,
         name=current_user.name,
@@ -61,21 +67,41 @@ async def update_settings(
     return {"follow_up_days": body.follow_up_days}
 
 
+async def _delete_quietly(key: str, user_id: int) -> None:
+    """Remove an object nothing refers to any more; a failure only leaves it behind."""
+    try:
+        await asyncio.to_thread(storage.delete_resume, key)
+    except Exception as exc:
+        # Old keys contain filenames, so the key is not logged.
+        logger.warning("Could not delete a resume of user %s: %s", user_id, type(exc).__name__)
+
+
 @router.post("/resume")
 async def upload_resume(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_db),
 ):
-    if file.content_type not in _ALLOWED_TYPES:
+    if file.content_type not in EXTENSIONS:
         raise HTTPException(status_code=400, detail="Only PDF, DOC, and DOCX files are allowed")
-    if current_user.resume_url:
-        storage.delete_resume(current_user.resume_url)
-    content = await file.read()
-    key = storage.upload_resume(current_user.id, content, file.filename)
-    repo = UserRepository(session)
-    await repo.update_settings(current_user.id, resume_url=key)
-    return {"resume_url": storage.get_presigned_url(key)}
+    content = await read_limited(file, MAX_RESUME_BYTES)
+    if sniff_document_type(content) != file.content_type:
+        raise HTTPException(status_code=400, detail="The file is not a valid PDF, DOC, or DOCX")
+
+    user_id, old_key = current_user.id, current_user.resume_url
+    extension = EXTENSIONS[file.content_type]
+    filename = display_filename(file.filename, extension)
+    key = await asyncio.to_thread(storage.upload_resume, user_id, content, extension)
+    try:
+        await UserRepository(session).update_settings(
+            user_id, resume_url=key, resume_filename=filename
+        )
+    except Exception:
+        await _delete_quietly(key, user_id)
+        raise
+    if old_key:
+        await _delete_quietly(old_key, user_id)
+    return {"resume_url": storage.get_presigned_url(key, filename=filename)}
 
 
 @router.delete("/resume", status_code=204)
@@ -85,6 +111,6 @@ async def delete_resume(
 ):
     if not current_user.resume_url:
         raise HTTPException(status_code=404, detail="No resume on file")
-    storage.delete_resume(current_user.resume_url)
-    repo = UserRepository(session)
-    await repo.update_settings(current_user.id, resume_url=None)
+    user_id, old_key = current_user.id, current_user.resume_url
+    await UserRepository(session).update_settings(user_id, resume_url=None, resume_filename=None)
+    await _delete_quietly(old_key, user_id)

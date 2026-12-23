@@ -93,6 +93,7 @@ def test_send_campaign_happy_path_marks_completed_and_returns_counts():
         email_repo.create_for_campaign.side_effect = [_make_email(100, "t1"), _make_email(101, "t2")]
         user = MagicMock()
         user.resume_url = "resumes/1/resume.pdf"
+        user.resume_filename = None
         user.gmail_refresh_token = "encrypted-token"
         user_repo.get_by_id.return_value = user
         MockDownload.return_value = (b"%PDF-1.4...", "resume.pdf")
@@ -195,6 +196,7 @@ def test_send_campaign_renders_template_variables_per_recipient():
         user = MagicMock()
         user.name = "Nikhil"
         user.resume_url = None
+        user.resume_filename = None
         user.gmail_refresh_token = "encrypted-token"
         user_repo.get_by_id.return_value = user
 
@@ -258,6 +260,7 @@ def test_send_campaign_returns_400_when_gmail_not_connected():
 
         user = MagicMock()
         user.resume_url = None
+        user.resume_filename = None
         user.gmail_refresh_token = None
         user_repo.get_by_id.return_value = user
 
@@ -318,6 +321,7 @@ def test_send_campaign_marks_exact_failed_recipient_from_per_item_results():
         user = MagicMock()
         user.name = "Nikhil"
         user.resume_url = None
+        user.resume_filename = None
         user.gmail_refresh_token = "encrypted-token"
         user_repo.get_by_id.return_value = user
 

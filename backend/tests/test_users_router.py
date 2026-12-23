@@ -21,6 +21,7 @@ def _make_user(
     user.name = name
     user.avatar_url = avatar_url
     user.resume_url = resume_url
+    user.resume_filename = None
     user.follow_up_days = follow_up_days
     user.gmail_refresh_token = gmail_refresh_token
     return user
@@ -171,7 +172,7 @@ def test_upload_resume_success():
     assert response.json() == {"resume_url": "https://r2.example.com/signed"}
 
 
-def test_upload_resume_deletes_existing_before_uploading():
+def test_upload_resume_deletes_the_replaced_file():
     user = _make_user(resume_url="resumes/1/old.pdf")
     app.dependency_overrides[get_current_user] = _override_auth(user)
     app.dependency_overrides[get_db] = _override_session_with_user(user)

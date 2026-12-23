@@ -18,7 +18,7 @@ class TextFileImporter(ContactImporter):
         errors: list[str] = []
         current_company: str | None = None
 
-        text = source.decode("utf-8")
+        text = source.decode("utf-8-sig")  # Drops a byte order mark.
         for line_num, raw_line in enumerate(text.splitlines(), start=1):
             line = raw_line.strip()
             if not line:

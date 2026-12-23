@@ -1,5 +1,6 @@
 # tests/test_storage.py
 import os
+import re
 from unittest.mock import patch, MagicMock
 from app.services.storage import upload_resume, delete_resume, get_presigned_url
 
@@ -56,11 +57,11 @@ def test_upload_resume_calls_put_object():
     with patch("app.services.storage.r2_client", mock_client), \
          patch("app.services.storage.settings") as mock_settings:
         mock_settings.r2_bucket_name = "test-bucket"
-        key = upload_resume(42, b"pdf bytes", "cv.pdf")
+        key = upload_resume(42, b"pdf bytes", "pdf")
 
-    assert key == "resumes/42/cv.pdf"
+    assert re.fullmatch(r"resumes/42/[0-9a-f]{32}\.pdf", key)
     mock_client.put_object.assert_called_once_with(
-        Bucket="test-bucket", Key="resumes/42/cv.pdf", Body=b"pdf bytes"
+        Bucket="test-bucket", Key=key, Body=b"pdf bytes"
     )
 
 

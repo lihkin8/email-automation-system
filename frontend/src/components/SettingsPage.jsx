@@ -246,7 +246,7 @@ export default function SettingsPage() {
                   </span>
                   <p className="mt-3 text-sm font-medium">No resume uploaded</p>
                   <p className="text-xs text-muted-foreground">
-                    PDF, DOC, or DOCX up to a few MB.
+                    PDF, DOC, or DOCX up to 5 MB.
                   </p>
                   <Button
                     className="mt-3"
