@@ -53,18 +53,18 @@ function defaultMessageForStatus(status, body) {
   return "Something went wrong.";
 }
 
+/** Marks a body that is not the JSON every API route answers with. */
+const NOT_JSON = Symbol("not JSON");
+
 async function parseBody(response) {
-  const contentType = response.headers.get("content-type") || "";
   if (response.status === 204) return null;
-  if (contentType.includes("application/json")) {
-    try {
-      return await response.json();
-    } catch {
-      return null;
-    }
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) return NOT_JSON;
+  try {
+    return await response.json();
+  } catch {
+    return NOT_JSON;
   }
-  if (contentType.startsWith("text/")) return await response.text();
-  return null;
 }
 
 function buildUrl(path, params) {
@@ -91,7 +91,7 @@ function buildUrl(path, params) {
  * @param {Headers|object} [opts.headers]
  * @param {AbortSignal} [opts.signal]
  * @param {(pct: number) => void} [opts.onUploadProgress]   Currently best-effort; only fires for FormData uploads via XHR fallback.
- * @returns {Promise<any>} Parsed body (JSON, text, or null for 204).
+ * @returns {Promise<any>} Parsed JSON, or null for 204.
  */
 async function request({
   path,
@@ -151,13 +151,22 @@ async function request({
     }
   }
 
-  const parsed = await parseBody(response);
+  const received = await parseBody(response);
+  const parsed = received === NOT_JSON ? null : received;
   if (!response.ok) {
     throw new ApiError({
       status: response.status,
       statusText: response.statusText,
       message: defaultMessageForStatus(response.status, parsed),
       body: parsed,
+    });
+  }
+  if (received === NOT_JSON) {
+    // Usually a web page from the wrong server, such as a wrong VITE_API_URL.
+    throw new ApiError({
+      status: response.status,
+      statusText: response.statusText,
+      message: "The server sent an unexpected response. Reload the page and try again.",
     });
   }
   return parsed;
