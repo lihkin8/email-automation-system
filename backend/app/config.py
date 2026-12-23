@@ -22,7 +22,15 @@ class Settings(BaseSettings):
     # Signs the OAuth state cookie. Empty means jwt_secret is used.
     session_secret: str = ""
     frontend_url: str = "http://localhost:3000"
+    # Opens this soon after sending are kept but not counted.
     tracking_ignore_window_seconds: int = 10
+    # Where new emails' pixels point, such as the tracker Worker. base_url if empty.
+    tracking_base_url: str = ""
+    # Shared secret for /internal/opens. Empty turns that route off.
+    tracking_forward_token: str = ""
+    # Set only if every request comes through one reverse proxy, which appends
+    # the client's address to X-Forwarded-For.
+    trusted_proxy: bool = False
     sql_echo: bool = False  # Logs every statement, including its values.
 
     # Sending. "inline" sends from this process, "cloud_tasks" from requests that
