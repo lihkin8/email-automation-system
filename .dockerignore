@@ -1,0 +1,21 @@
+# Everything is left out unless it is listed, so that nothing else (.env files,
+# keys, virtualenvs, local data) can reach a build.
+**
+
+!backend/requirements.txt
+!backend/alembic.ini
+!backend/alembic
+!backend/app
+!frontend
+
+frontend/node_modules
+frontend/dist
+frontend/build
+frontend/coverage
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/__pycache__
+**/*.py[cod]
+**/.DS_Store
