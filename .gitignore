@@ -13,3 +13,7 @@ deploy/gcp/secrets.env
 # Written by deploy/tracker.sh and the Google sign-in action.
 tracker/wrangler.generated.jsonc
 gha-creds-*.json
+
+# End-to-end test
+e2e/node_modules/
+e2e/test-results/

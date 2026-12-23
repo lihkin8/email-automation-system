@@ -1,3 +1,5 @@
+> Historical: kept for reference, not a description of the current code.
+
 # Codebase Best-Practices Audit (Tech Debt Backlog)
 
 **Purpose**: A principal-engineer-style backlog of **highest leverage** fixes across backend + frontend. This is intentionally actionable (files + what to change), but not a full design doc. Keep it ruthlessly prioritized and tied to user-visible reliability/security.

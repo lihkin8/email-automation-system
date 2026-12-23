@@ -1,3 +1,5 @@
+> Historical: kept for reference, not a description of the current code.
+
 # Ticket Execution Order
 
 ## Phase 0 — Infrastructure (do first, blocks everything)

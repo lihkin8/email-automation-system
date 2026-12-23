@@ -132,6 +132,52 @@ jobs:
         if: failure()
         run: docker logs app
 
+  e2e:
+    name: End-to-end test against the image
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          # Throwaway database that exists only for this job.
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t email-automation .
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: tracker/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            tracker/package-lock.json
+            e2e/package-lock.json
+      # For wrangler, which runs the tracker Worker locally.
+      - run: npm ci
+        working-directory: tracker
+      - run: npm ci
+        working-directory: e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: e2e
+      - run: npm test
+        working-directory: e2e
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:5432/app
+          E2E_APP_IMAGE: email-automation
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-trace
+          path: e2e/test-results
+          retention-days: 7
+
   tracker:
     name: Tracker lint and tests
     runs-on: ubuntu-latest

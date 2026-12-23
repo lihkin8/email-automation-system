@@ -12,31 +12,21 @@ Canonical design spec: `docs/superpowers/specs/2026-03-28-saas-revamp-design.md`
 
 ## Architecture overview
 
-- **Frontend**: React SPA (CRA) with React Router + MUI. TipTap editor is included for template editing.
+- **Frontend**: React SPA (Vite) with React Router, Tailwind and shadcn/ui. TipTap editor for template editing.
   - Dependencies reference: `frontend/package.json`.
 - **Backend**: FastAPI app providing REST endpoints (auth, contacts, templates, campaigns…).
   - Entry: `backend/app/main.py`.
+- **Tracker**: Cloudflare Worker for the open pixel (`tracker/`).
 - **Database**: PostgreSQL (Neon) accessed via async SQLAlchemy. Schema changes via Alembic.
   - Runtime session: `backend/app/database.py`.
   - Migrations: `backend/alembic/versions/`.
-
-## Work order (do not reorder)
-
-Source of truth: `docs/ticket-order.md`.
-
-Backend track (relevant slice):
-- KAN-18/15/16: contact import (already implemented)
-- KAN-19: templates table + CRUD (already implemented)
-- **KAN-23**: campaigns table + CRUD
-- **KAN-24**: campaign send flow
-- **KAN-25**: follow-up automation
 
 ## Backend: how code is organized
 
 ### Key paths
 
 - **App bootstrap**: `backend/app/main.py`
-- **Config**: `backend/app/config.py` (Pydantic Settings, `.env`)
+- **Config**: `backend/app/config.py` (Pydantic Settings; see `backend/.env.example`)
 - **DB session**: `backend/app/database.py` (`get_session()` yields `AsyncSession`)
 - **Models**: `backend/app/models.py` (all ORM models + enums live here)
 - **Repository layer**: `backend/app/repositories.py`
@@ -83,5 +73,5 @@ See `backend/app/models.py` and Alembic migrations for authoritative schema. Imp
 
 - Data is **always scoped by `user_id`** on every table and query (multi-user isolation).
 - Contacts import is intentionally a two-step flow (`/contacts/upload` parse-only, then `/contacts` persist). Don’t collapse it into one endpoint.
-- Tests are unit-ish: they patch repositories rather than hitting a real DB.
+- Unit tests patch repositories; `backend/tests/integration/` uses a real PostgreSQL, and `e2e/` drives the whole app.
 

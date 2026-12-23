@@ -4,7 +4,7 @@ Thank you for your interest in contributing to our email automation system!
 
 ## Development Setup
 
-Follow the setup instructions in the README.md file to get your local development environment running.
+Follow [README.md](README.md) to run the project and its tests.
 
 ## Git Workflow
 
@@ -42,7 +42,7 @@ Follow the setup instructions in the README.md file to get your local developmen
 
 ### Frontend (JavaScript/React)
 
-- Follow the Airbnb JavaScript Style Guide
+- Keep `npm run lint` and `npm run knip` clean
 - Use functional components and hooks
 - Keep components modular and focused
 - Write tests for components and functionality
